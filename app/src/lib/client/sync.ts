@@ -54,18 +54,33 @@ export async function synchroniser(db: BaseLocale, options: OptionsSync = {}): P
 
 	try {
 		await pousser(db, fetchFn, base, bilan);
-	} catch {
+	} catch (e) {
 		// Coupure en plein envoi : la file et le lot en cours restent intacts.
 		bilan.erreurReseau = true;
+		signalerEchecSync('push', e);
 	}
 
 	try {
 		bilan.conflits += await tirer(db, fetchFn, base);
-	} catch {
+	} catch (e) {
 		bilan.erreurReseau = true;
+		signalerEchecSync('pull', e);
 	}
 
 	return bilan;
+}
+
+/**
+ * Une coupure réseau (hors ligne, connexion interrompue) est le cas nominal
+ * d'une synchro : `fetch` lève alors un `TypeError`. On la garde silencieuse —
+ * les données restent locales, l'UI affiche « en attente ». En revanche un rejet
+ * serveur (réponse non-2xx) ou un bug local ne doit PAS être masqué en simple
+ * « erreur réseau » : on le journalise pour qu'il soit visible en debug/monitoring
+ * au lieu d'être avalé.
+ */
+function signalerEchecSync(phase: 'push' | 'pull', e: unknown): void {
+	if (e instanceof TypeError) return; // coupure réseau : attendu, silencieux
+	console.error(`Synchronisation (${phase}) : échec inattendu`, e);
 }
 
 // ---------------------------------------------------------------------------

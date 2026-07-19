@@ -344,4 +344,36 @@ describe('stripe — endpoint webhook', () => {
 		expect(reponseValide.status).toBe(200);
 		expect((await corps(reponseValide)).recu).toBe(true);
 	});
+
+	it('erreur de traitement : propage 502 (Stripe rejoue) et trace l’événement non traité', async () => {
+		await contexte();
+		process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test_secret';
+		definirStripePourTests(stripeFactice() as never);
+		const journal = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		// checkout.session.completed SANS exploitation_id : traitement voué à échouer.
+		const payload = JSON.stringify(
+			evenement('checkout.session.completed', {
+				id: 'cs_ko', customer: 'cus_test', subscription: 'sub_ko', metadata: {}
+			})
+		);
+		const signature = new Stripe('sk_test_bidon').webhooks.generateTestHeaderString({
+			payload,
+			secret: 'whsec_test_secret'
+		});
+		const requete = new Request('http://localhost/api/webhooks/stripe', {
+			method: 'POST',
+			headers: { 'stripe-signature': signature },
+			body: payload
+		});
+
+		const reponse = await webhookPost({ request: requete, locals: {}, cookies: { get: () => undefined } } as never);
+		expect(reponse.status).toBe(502); // pas d'acquittement : Stripe rejouera
+
+		// L'événement est resté en file (non traité) avec son erreur.
+		const [ev] = await sql()`SELECT traite_le, erreur FROM stripe_evenements`;
+		expect(ev.traite_le).toBeNull();
+		expect(ev.erreur).toBeTruthy();
+		journal.mockRestore();
+	});
 });
