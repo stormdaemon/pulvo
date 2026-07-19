@@ -106,6 +106,38 @@ describe('sync client — push', () => {
 		expect(await nbOperationsEnAttente(db)).toBe(0);
 	});
 
+	it('coupure réseau (TypeError) : silencieuse, aucune erreur journalisée', async () => {
+		await creerParcelleLocale(db, { nom: 'P1', surface_ha: '1', culture: 'Vigne', statut_bio: 'conventionnel' });
+		const journal = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const { fetchFn } = fauxFetch({ echoue: true });
+		const bilan = await synchroniser(db, { fetchFn: fetchFn as never });
+
+		expect(bilan.erreurReseau).toBe(true);
+		expect(journal).not.toHaveBeenCalled(); // hors ligne = cas nominal, jamais bruyant
+		journal.mockRestore();
+	});
+
+	it('rejet serveur (réponse non-2xx) : journalisé au lieu d’être avalé', async () => {
+		await creerParcelleLocale(db, { nom: 'P1', surface_ha: '1', culture: 'Vigne', statut_bio: 'conventionnel' });
+		const journal = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const fetchFn = vi.fn(async (url: string) => {
+			if (url.includes('/lots')) return new Response('boom', { status: 500 });
+			return new Response(
+				JSON.stringify({ curseur: 'c', parcelles: [], produitsLocaux: [], traitements: [], conflits: [] }),
+				{ status: 200 }
+			);
+		});
+
+		const bilan = await synchroniser(db, { fetchFn: fetchFn as never });
+
+		expect(bilan.erreurReseau).toBe(true); // données conservées localement
+		expect(journal).toHaveBeenCalled(); // un 500 n'est PAS une coupure : il remonte
+		expect(await nbOperationsEnAttente(db)).toBe(1); // la file reste intacte
+		journal.mockRestore();
+	});
+
 	it('rejet métier : l’élément passe « À vérifier » avec sa raison, jamais perdu (E-13)', async () => {
 		const parcelle = await creerParcelleLocale(db, { nom: 'P4', surface_ha: '1', culture: 'Vigne', statut_bio: 'conventionnel' });
 		const { fetchFn } = fauxFetch({

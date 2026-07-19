@@ -6,9 +6,14 @@ import { traiterEvenementStripe } from '$lib/server/stripe/service';
 
 /**
  * Webhook Stripe. Signature vérifiée, puis événement stocké (idempotent) et
- * traité. En cas d'erreur de traitement, l'événement reste en base avec son
- * erreur (file de retraitement) et on répond 200 : Stripe n'a pas besoin de
- * rejouer, NOUS rejouons depuis `stripe_evenements`.
+ * traité. Les cas non rejouables (doublon, double abonnement) sont absorbés
+ * silencieusement par `traiterEvenementStripe` (aucune exception). Une erreur
+ * de traitement RÉELLE — transitoire (base indisponible) ou inattendue —
+ * remonte ici : elle est tracée en base ET propagée en 502 pour que Stripe
+ * rejoue l'événement (backoff natif, jusqu'à 3 jours). L'idempotence par
+ * `stripe_event_id` garantit qu'un rejeu ne double jamais un traitement déjà
+ * appliqué. Acquitter (200) dans ce cas laisserait un client payant sans mise
+ * à niveau, sans aucun rejeu automatique.
  */
 export const POST: RequestHandler = async (event) => {
 	const secret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -30,8 +35,12 @@ export const POST: RequestHandler = async (event) => {
 	try {
 		await traiterEvenementStripe(evenementStripe as never, getStripe());
 	} catch (e) {
-		// Tracé en base avec son erreur — rejouable ; on acquitte pour éviter la tempête de retries.
+		// Échec réel : tracé en base (traite_le NULL) et signalé à Stripe pour rejeu.
 		console.error('Erreur de traitement webhook Stripe :', e);
+		return json(
+			{ code: 'traitement_echoue', message: 'Traitement de l’événement impossible, à rejouer.' },
+			{ status: 502 }
+		);
 	}
 	return json({ recu: true });
 };
