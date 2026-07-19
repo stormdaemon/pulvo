@@ -1,0 +1,75 @@
+/*
+ * Jetons du design system Pulvo — traduction exacte de docs/06-design.md § 1-2.
+ * Thème clair unique très contrasté : le plein soleil est le cas nominal.
+ */
+:root {
+	/* --- Couleurs de marque et neutres (§ 1.2) --- */
+	--couleur-primaire: #175e33;
+	--couleur-primaire-hover: #124c29;
+	--couleur-primaire-active: #0d3b1f;
+	--couleur-primaire-teinte: #e4f0e7;
+	--couleur-accent: #8c4a0f; /* cuivre — site public uniquement */
+	--encre: #1c2420;
+	--encre-secondaire: #44514a;
+	--encre-attenuee: #5c6862;
+	--fond-page: #f5f6f2;
+	--fond-surface: #ffffff;
+	--bordure: #cbd2cb;
+	--bordure-interactive: #767e76;
+	--fond-inverse: #1c2420;
+	--texte-inverse-attenue: #a8b3aa;
+
+	/* --- Couleurs sémantiques (base / fond / texte sur fond) --- */
+	--succes: #15803d;
+	--succes-fond: #e3f3e8;
+	--succes-texte: #0f5b2b;
+	--erreur: #b3261e;
+	--erreur-fond: #fbebea;
+	--erreur-texte: #8c1d18;
+	--attente: #c2650a;
+	--attente-fond: #fbeed7;
+	--attente-texte: #7a4a08;
+	--info: #2f6fd0;
+	--info-fond: #e7eef9;
+	--info-texte: #17457f;
+	--offline-fond: #232a25;
+	--offline-icone: #f2b24c;
+
+	/* --- Typographies (§ 1.3) --- */
+	--police-titres: 'Archivo', system-ui, sans-serif;
+	--police-texte: 'Inter', system-ui, sans-serif;
+
+	/* --- Espacements (§ 2.1, base 4 px) --- */
+	--esp-1: 4px;
+	--esp-2: 8px;
+	--esp-3: 12px;
+	--esp-4: 16px;
+	--esp-5: 20px;
+	--esp-6: 24px;
+	--esp-8: 32px;
+	--esp-10: 40px;
+	--esp-12: 48px;
+	--esp-16: 64px;
+
+	/* --- Rayons (§ 2.2) --- */
+	--rayon-s: 6px;
+	--rayon-m: 10px;
+	--rayon-l: 14px;
+	--rayon-xl: 20px;
+	--rayon-plein: 999px;
+
+	/* --- Ombres (§ 2.3) — discrètes : la séparation repose sur les bordures --- */
+	--ombre-1: 0 1px 2px rgba(28, 36, 32, 0.08);
+	--ombre-2: 0 4px 12px rgba(28, 36, 32, 0.12);
+	--ombre-3: 0 12px 32px rgba(28, 36, 32, 0.24);
+
+	/* --- Élévations (§ 2.6) --- */
+	--z-bandeau: 100;
+	--z-bouton-fixe: 90;
+	--z-bottom-sheet: 200;
+	--z-modale: 300;
+	--z-toast: 400;
+
+	/* --- Mouvement (§ 2.7) --- */
+	--transition: 180ms ease-out;
+}

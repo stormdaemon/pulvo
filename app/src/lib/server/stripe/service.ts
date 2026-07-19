@@ -1,0 +1,318 @@
+/**
+ * Facturation Stripe (doc 04 § 6) : Stripe est la source de vérité du paiement,
+ * la table `abonnements` en est la projection locale, pilotée EXCLUSIVEMENT par
+ * les webhooks et le job d'échéance. `exploitations.formule` est l'état effectif
+ * consulté par les contrôles de quota — un seul écrivain : ce module.
+ */
+import { sqlClient } from '$lib/server/db/client';
+import { ErreurMetier } from '$lib/server/erreurs';
+import { verifierMembre } from '$lib/server/registre/acces';
+import { archiverRevision } from '$lib/server/registre/revisions';
+import { getStripe } from './client';
+
+const GRACE_JOURS = 14;
+
+/** Sous-ensemble de l'API Stripe utilisé — mockable dans les tests. */
+export interface StripeMinimal {
+	customers: { create(params: unknown): Promise<{ id: string }> };
+	checkout: {
+		sessions: { create(params: unknown): Promise<{ id: string; url: string | null }> };
+	};
+	subscriptions: {
+		retrieve(id: string): Promise<{
+			id: string;
+			status: string;
+			items: { data: { current_period_start: number; current_period_end: number }[] };
+		}>;
+	};
+}
+
+function versDate(unixSecondes: number): Date {
+	return new Date(unixSecondes * 1000);
+}
+
+// ---------------------------------------------------------------------------
+// Checkout (E-19, E-20)
+// ---------------------------------------------------------------------------
+
+export async function creerSessionCheckout(
+	utilisateurId: string,
+	exploitationId: string,
+	stripe: StripeMinimal = getStripe()
+) {
+	const contexte = await verifierMembre(utilisateurId, exploitationId);
+	const sql = sqlClient();
+
+	const [u] = await sql`SELECT email, email_verifie_le FROM utilisateurs WHERE id = ${utilisateurId}`;
+	if (!u?.email_verifie_le) {
+		throw new ErreurMetier(
+			'email_non_verifie',
+			'Confirmez votre adresse e-mail avant de vous abonner. Nous venons de vous renvoyer le lien.',
+			403
+		);
+	}
+
+	const [vivant] = await sql`
+		SELECT id FROM abonnements
+		WHERE exploitation_id = ${exploitationId}
+			AND statut IN ('actif', 'en_grace', 'resiliation_programmee')`;
+	if (vivant) {
+		throw new ErreurMetier('deja_abonne', 'Vous êtes déjà abonné à Pulvo Standard.', 409);
+	}
+
+	// Réutilise le customer Stripe d'un éventuel abonnement passé.
+	const [precedent] = await sql`
+		SELECT stripe_customer_id FROM abonnements
+		WHERE exploitation_id = ${exploitationId} ORDER BY cree_le DESC LIMIT 1`;
+	const customerId =
+		precedent?.stripe_customer_id ??
+		(await stripe.customers.create({
+			email: u.email,
+			metadata: { exploitation_id: exploitationId }
+		})).id;
+
+	const urlApp = process.env.PUBLIC_APP_URL ?? 'http://localhost:5173';
+	const session = await stripe.checkout.sessions.create({
+		mode: 'subscription',
+		customer: customerId,
+		line_items: [{ price: process.env.STRIPE_PRICE_ID_ANNUEL, quantity: 1 }],
+		success_url: `${urlApp}/app/abonnement/merci?session={CHECKOUT_SESSION_ID}`,
+		cancel_url: `${urlApp}/app/abonnement`,
+		metadata: { exploitation_id: exploitationId, utilisateur_id: utilisateurId },
+		locale: 'fr'
+	});
+
+	if (!session.url) throw new Error('Stripe n’a pas renvoyé d’URL de paiement.');
+	return { url: session.url, sessionId: session.id, contexte: contexte.formule };
+}
+
+// ---------------------------------------------------------------------------
+// Webhooks (idempotence par stripe_event_id — doc 04 § 6.2)
+// ---------------------------------------------------------------------------
+
+interface EvenementStripe {
+	id: string;
+	type: string;
+	data: { object: Record<string, unknown> };
+}
+
+export async function traiterEvenementStripe(
+	evenement: EvenementStripe,
+	stripe: StripeMinimal = getStripe()
+) {
+	const sql = sqlClient();
+
+	// La PK absorbe les doublons : un événement rejoué n'est jamais retraité.
+	const insere = await sql`
+		INSERT INTO stripe_evenements (stripe_event_id, type, charge_utile)
+		VALUES (${evenement.id}, ${evenement.type}, ${sql.json(evenement as never)})
+		ON CONFLICT (stripe_event_id) DO NOTHING
+		RETURNING stripe_event_id`;
+	if (insere.length === 0) return; // doublon
+
+	try {
+		await appliquerEvenement(evenement, stripe);
+		await sql`UPDATE stripe_evenements SET traite_le = now() WHERE stripe_event_id = ${evenement.id}`;
+	} catch (e: unknown) {
+		const codePg = (e as { code?: string }).code;
+		if (codePg === '23505') {
+			// Index « un seul abonnement vivant » : double paiement absorbé (E-20).
+			await sql`
+				UPDATE stripe_evenements
+				SET traite_le = now(), erreur = 'Un abonnement est déjà actif pour cette exploitation — événement traité en doublon.'
+				WHERE stripe_event_id = ${evenement.id}`;
+			return;
+		}
+		// Erreur de traitement : l'événement reste en file (traite_le NULL) pour rejeu.
+		await sql`
+			UPDATE stripe_evenements SET erreur = ${String((e as Error).message ?? e)}
+			WHERE stripe_event_id = ${evenement.id}`;
+		throw e;
+	}
+}
+
+async function appliquerEvenement(evenement: EvenementStripe, stripe: StripeMinimal) {
+	const objet = evenement.data.object;
+	switch (evenement.type) {
+		case 'checkout.session.completed':
+			return surCheckoutComplete(objet, stripe);
+		case 'invoice.paid':
+			return surFacturePayee(objet);
+		case 'invoice.payment_failed':
+			return surEchecPaiement(objet);
+		case 'customer.subscription.updated':
+			return surAbonnementMisAJour(objet);
+		case 'customer.subscription.deleted':
+			return surAbonnementSupprime(objet);
+		default:
+			return; // événement non géré : tracé, ignoré
+	}
+}
+
+async function surCheckoutComplete(objet: Record<string, unknown>, stripe: StripeMinimal) {
+	const exploitationId = (objet.metadata as { exploitation_id?: string })?.exploitation_id;
+	if (!exploitationId) throw new Error('checkout.session.completed sans exploitation_id en metadata.');
+
+	const abonnement = await stripe.subscriptions.retrieve(String(objet.subscription));
+	const item = abonnement.items.data[0];
+	const debut = versDate(item.current_period_start);
+	const fin = versDate(item.current_period_end);
+
+	await sqlClient().begin(async (tx) => {
+		await tx`
+			INSERT INTO abonnements (exploitation_id, stripe_customer_id, stripe_subscription_id,
+				statut, periode_debut, periode_fin)
+			VALUES (${exploitationId}, ${String(objet.customer)}, ${abonnement.id},
+				'actif', ${debut}, ${fin})`;
+		await tx`
+			UPDATE exploitations SET formule = 'standard', formule_expire_le = ${fin}, modifie_le = now()
+			WHERE id = ${exploitationId}`;
+	});
+	// E-21 : les parcelles verrouillées redeviennent modifiables immédiatement.
+	await leverVerrous(exploitationId);
+}
+
+async function surFacturePayee(objet: Record<string, unknown>) {
+	const subscriptionId = objet.subscription ? String(objet.subscription) : null;
+	if (!subscriptionId) return;
+	const lignes = (objet.lines as { data?: { period?: { end?: number } }[] })?.data;
+	const finPeriode = lignes?.[0]?.period?.end;
+
+	await sqlClient()`
+		UPDATE abonnements SET
+			statut = CASE WHEN statut = 'en_grace' THEN 'actif' ELSE statut END,
+			grace_jusqua = NULL,
+			periode_fin = COALESCE(${finPeriode ? versDate(finPeriode) : null}, periode_fin),
+			modifie_le = now()
+		WHERE stripe_subscription_id = ${subscriptionId}
+			AND statut IN ('actif', 'en_grace', 'resiliation_programmee')`;
+	await sqlClient()`
+		UPDATE exploitations e SET formule_expire_le = a.periode_fin
+		FROM abonnements a
+		WHERE a.exploitation_id = e.id AND a.stripe_subscription_id = ${subscriptionId}`;
+}
+
+async function surEchecPaiement(objet: Record<string, unknown>) {
+	const subscriptionId = objet.subscription ? String(objet.subscription) : null;
+	if (!subscriptionId) return;
+	await sqlClient()`
+		UPDATE abonnements SET
+			statut = 'en_grace',
+			grace_jusqua = periode_fin + make_interval(days => ${GRACE_JOURS}),
+			modifie_le = now()
+		WHERE stripe_subscription_id = ${subscriptionId}
+			AND statut IN ('actif', 'resiliation_programmee')`;
+}
+
+async function surAbonnementMisAJour(objet: Record<string, unknown>) {
+	const subscriptionId = String(objet.id);
+	if (objet.cancel_at_period_end === true) {
+		await sqlClient()`
+			UPDATE abonnements SET statut = 'resiliation_programmee', resilie_le = now(), modifie_le = now()
+			WHERE stripe_subscription_id = ${subscriptionId} AND statut IN ('actif', 'en_grace')`;
+	} else if (objet.cancel_at_period_end === false) {
+		await sqlClient()`
+			UPDATE abonnements SET statut = 'actif', resilie_le = NULL, modifie_le = now()
+			WHERE stripe_subscription_id = ${subscriptionId} AND statut = 'resiliation_programmee'`;
+	}
+}
+
+async function surAbonnementSupprime(objet: Record<string, unknown>) {
+	const [abonnement] = await sqlClient()`
+		UPDATE abonnements SET statut = 'expire', modifie_le = now()
+		WHERE stripe_subscription_id = ${String(objet.id)}
+			AND statut IN ('actif', 'en_grace', 'resiliation_programmee')
+		RETURNING exploitation_id`;
+	if (abonnement) await appliquerDowngrade(abonnement.exploitation_id as string);
+}
+
+// ---------------------------------------------------------------------------
+// Downgrade et réabonnement (E-24, E-21) — exécutés côté serveur uniquement
+// ---------------------------------------------------------------------------
+
+export const QUOTA_PARCELLES_GRATUIT = 3;
+
+/**
+ * Mécanique complète du downgrade : formule gratuite, verrouillage des parcelles
+ * au-delà des 3 plus utilisées (posé + journalisé), retrait des membres au-delà
+ * du propriétaire. Réversible : le réabonnement lève les verrous.
+ */
+export async function appliquerDowngrade(exploitationId: string) {
+	const sql = sqlClient();
+	await sql`
+		UPDATE exploitations SET formule = 'gratuit', formule_expire_le = NULL, modifie_le = now()
+		WHERE id = ${exploitationId}`;
+
+	// Les 3 parcelles les plus utilisées restent actives (doc 04 § 14).
+	const aVerrouiller = await sql`
+		SELECT p.* FROM parcelles p
+		WHERE p.exploitation_id = ${exploitationId}
+			AND p.supprime_le IS NULL AND p.verrouillee_le IS NULL
+			AND p.id NOT IN (
+				SELECT p2.id FROM parcelles p2
+				LEFT JOIN traitements t ON t.parcelle_id = p2.id AND t.supprime_le IS NULL
+				WHERE p2.exploitation_id = ${exploitationId}
+					AND p2.supprime_le IS NULL AND p2.verrouillee_le IS NULL
+				GROUP BY p2.id
+				ORDER BY count(t.id) DESC, p2.cree_le_client ASC
+				LIMIT ${QUOTA_PARCELLES_GRATUIT}
+			)`;
+
+	await sql.begin(async (tx) => {
+		for (const parcelle of aVerrouiller) {
+			await archiverRevision(tx, {
+				exploitationId,
+				entiteType: 'parcelle',
+				entiteId: parcelle.id as string,
+				ligneAvant: parcelle as never,
+				origine: 'verrouillage'
+			});
+			await tx`
+				UPDATE parcelles SET verrouillee_le = now(), version = version + 1
+				WHERE id = ${parcelle.id}`;
+		}
+		await tx`
+			UPDATE membres_exploitation SET retire_le = now()
+			WHERE exploitation_id = ${exploitationId} AND role <> 'proprietaire' AND retire_le IS NULL`;
+	});
+}
+
+/** E-21 : « redevient consultable immédiatement » — levée journalisée des verrous. */
+export async function leverVerrous(exploitationId: string) {
+	const sql = sqlClient();
+	const verrouillees = await sql`
+		SELECT * FROM parcelles
+		WHERE exploitation_id = ${exploitationId} AND verrouillee_le IS NOT NULL`;
+	if (verrouillees.length === 0) return;
+	await sql.begin(async (tx) => {
+		for (const parcelle of verrouillees) {
+			await archiverRevision(tx, {
+				exploitationId,
+				entiteType: 'parcelle',
+				entiteId: parcelle.id as string,
+				ligneAvant: parcelle as never,
+				origine: 'verrouillage'
+			});
+			await tx`
+				UPDATE parcelles SET verrouillee_le = NULL, version = version + 1
+				WHERE id = ${parcelle.id}`;
+		}
+	});
+}
+
+// ---------------------------------------------------------------------------
+// Job quotidien d'échéance (doc 04 § 6.1)
+// ---------------------------------------------------------------------------
+
+export async function executerJobEcheance() {
+	const sql = sqlClient();
+	const expires = await sql`
+		UPDATE abonnements SET statut = 'expire', modifie_le = now()
+		WHERE (statut IN ('actif', 'resiliation_programmee') AND periode_fin < now())
+			OR (statut = 'en_grace' AND grace_jusqua < now())
+		RETURNING exploitation_id`;
+	for (const a of expires) {
+		await appliquerDowngrade(a.exploitation_id as string);
+	}
+	return { nbExpirations: expires.length };
+}

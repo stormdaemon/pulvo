@@ -1,0 +1,19 @@
+# Dépendances et builds
+node_modules/
+.svelte-kit/
+build/
+dist/
+coverage/
+
+# Environnement
+.env
+.env.*
+!.env.example
+
+# Images sources brutes (2 Mo+ chacune — les versions optimisées sont dans assets/images)
+images/
+
+# Divers
+*.log
+.DS_Store
+Thumbs.db

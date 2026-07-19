@@ -1,0 +1,17 @@
+# Le build fait `npm ci` dans le conteneur (Linux) : ne jamais copier le
+# node_modules local (Windows), il écraserait les binaires natifs (argon2).
+**/node_modules
+**/.svelte-kit
+**/build
+**/coverage
+**/test-results
+**/.env
+**/.env.*
+!**/.env.example
+
+# Volumineux et inutiles à l'image
+images/
+docs/
+app/tests/e2e/captures
+.git
+**/*.log

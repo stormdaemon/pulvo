@@ -1,0 +1,17 @@
+# Reverse proxy Pulvo — TLS automatique (Let's Encrypt).
+# Remplacer pulvo.fr par votre domaine réel avant le premier déploiement.
+pulvo.fr {
+	encode zstd gzip
+	reverse_proxy app:3000
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}
+
+www.pulvo.fr {
+	redir https://pulvo.fr{uri} permanent
+}

@@ -1,0 +1,64 @@
+# Pulvo — stack COMPLET en local, pour tester tout de suite ou porter sur un VPS.
+#
+#   docker compose up --build
+#   → ouvre http://localhost:3000
+#
+# Nom de projet explicite : évite toute collision avec docker-compose.dev.yml
+# (base de développement/tests), qui vit dans le même dossier.
+name: pulvo
+#
+# Ce fichier lance le serveur web (l'app SvelteKit) ET sa base Postgres. Au
+# démarrage, l'app crée le schéma et les données de référence toute seule.
+# Les valeurs par défaut ci-dessous suffisent pour tester ; pour la production
+# sur VPS avec HTTPS, utiliser infra/docker-compose.prod.yml.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # Connexion à la base du conteneur db ci-dessous.
+      DATABASE_URL: postgres://pulvo:pulvo@db:5432/pulvo
+      # Secret de session (à changer pour un vrai déploiement).
+      AUTH_SECRET: secret-local-a-changer
+      # URL publique : sert aux liens des e-mails et à la protection CSRF (ORIGIN).
+      PUBLIC_APP_URL: http://localhost:3000
+      ORIGIN: http://localhost:3000
+      BODY_SIZE_LIMIT: "1M"
+      # Stripe : clés de test factices — le paiement réel n'est pas testable en
+      # local sans compte Stripe, mais toute l'app fonctionne sans.
+      STRIPE_SECRET_KEY: sk_test_factice
+      STRIPE_WEBHOOK_SECRET: whsec_factice
+      STRIPE_PRICE_ID_ANNUEL: price_factice
+      # E-mails : sans SMTP_URL, ils sont écrits dans les logs du conteneur
+      # (docker compose logs app) — pratique pour récupérer les liens en test.
+      SMTP_URL: ""
+      EMAIL_FROM: Pulvo <no-reply@pulvo.local>
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pulvo
+      POSTGRES_PASSWORD: pulvo
+      POSTGRES_DB: pulvo
+    volumes:
+      - pulvo-db:/var/lib/postgresql/data
+    # Pas de port exposé par défaut : la base ne sort pas de Docker. Décommenter
+    # pour l'inspecter depuis l'hôte (attention au conflit avec un Postgres local).
+    # ports:
+    #   - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulvo -d pulvo"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pulvo-db:

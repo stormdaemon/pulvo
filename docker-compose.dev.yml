@@ -1,0 +1,27 @@
+# Environnement de développement local Pulvo (base de dev + bases de test).
+# Postgres 17 sur le port 5433 (le 5432 local reste libre pour l'instance
+# PostgreSQL 16 déjà installée sur la machine).
+# Nom de projet distinct du stack applicatif (docker-compose.yml) : les deux
+# cohabitent sans jamais se supprimer l'un l'autre.
+name: pulvo-dev
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: pulvo-db-dev
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: pulvo
+      POSTGRES_PASSWORD: pulvo_dev
+      POSTGRES_DB: pulvo_dev
+    volumes:
+      - pulvo-db-data:/var/lib/postgresql/data
+      - ./infra/db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulvo -d pulvo_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pulvo-db-data:

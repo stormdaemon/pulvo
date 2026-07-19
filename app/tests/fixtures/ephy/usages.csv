@@ -1,0 +1,6 @@
+numero AMM;identifiant usage;intitule;dose retenue;dose retenue unite;delai avant recolte (jour);etat usage;type culture libelle
+2160785;2160785-PID1;Vigne*Trt Part.Aer.*Mildiou;4;kg/ha;21;Autorisé;Vigne
+2020448;2020448-PID1;Vigne*Trt Part.Aer.*Black rot;500;g/hL;30;Autorisé;Vigne
+9900333;9900333-PID1;Tomate*Trt Sol*Mildiou;2,5;L/ha;3;Autorisé;Tomate
+8800111;8800111-PID1;Blé tendre*Trt Part.Aer.*Rouilles;2;kg/ha;35;Retiré;Blé tendre
+2100999;2100999-PID1;Vigne*Trt Part.Aer.*Oïdium;1,5;g/L;0;Autorisé;Vigne
