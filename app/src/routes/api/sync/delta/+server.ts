@@ -1,6 +1,7 @@
 import type { RequestHandler } from './$types';
 import { avecErreurs, json } from '$lib/server/http';
 import { exigerUtilisateur } from '$lib/server/garde';
+import { exigerExploitationDe } from '$lib/server/registre/acces';
 import { Erreurs } from '$lib/server/erreurs';
 import { sqlClient } from '$lib/server/db/client';
 
@@ -12,14 +13,8 @@ import { sqlClient } from '$lib/server/db/client';
 export const GET: RequestHandler = (event) =>
 	avecErreurs(async () => {
 		const utilisateur = await exigerUtilisateur(event);
+		const exploitationId = await exigerExploitationDe(utilisateur.id);
 		const sql = sqlClient();
-
-		const [membre] = await sql`
-			SELECT e.id AS exploitation_id FROM membres_exploitation m
-			JOIN exploitations e ON e.id = m.exploitation_id AND e.supprime_le IS NULL
-			WHERE m.utilisateur_id = ${utilisateur.id} AND m.retire_le IS NULL`;
-		if (!membre) throw Erreurs.accesRefuse();
-		const exploitationId = membre.exploitation_id as string;
 
 		const depuisBrut = event.url.searchParams.get('depuis');
 		const depuis = depuisBrut ? new Date(depuisBrut) : new Date(0);

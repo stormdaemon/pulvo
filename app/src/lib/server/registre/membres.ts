@@ -15,16 +15,11 @@ import { sqlClient } from '$lib/server/db/client';
 import { Erreurs } from '$lib/server/erreurs';
 import { genererJeton, hacherJeton } from '$lib/server/auth/jetons';
 import { envoyerEmail, urlApp } from '$lib/server/email/mailer';
+import { emailValide, normaliserEmail } from '$lib/server/email/adresse';
 import { verifierMembre } from './acces';
 
 const DUREE_INVITATION_JOURS = 7;
 const LIMITE_UTILISATEURS = { gratuit: 1, standard: 5 } as const;
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-function normaliserEmail(email: string): string {
-	return email.trim().toLowerCase();
-}
 
 /** Charge le contexte et exige le rôle propriétaire (seul habilité — E-22). */
 async function exigerProprietaire(utilisateurId: string, exploitationId: string) {
@@ -40,7 +35,7 @@ export async function inviterMembre(
 ) {
 	const contexte = await exigerProprietaire(utilisateurId, exploitationId);
 	const email = normaliserEmail(emailBrut);
-	if (!EMAIL_REGEX.test(email)) throw Erreurs.emailInvalide();
+	if (!emailValide(email)) throw Erreurs.emailInvalide();
 
 	// Limite = membres actifs + invitations en attente (le propriétaire compte).
 	const [{ occupes }] = await sqlClient()`
