@@ -53,10 +53,18 @@ const COLONNES_CSV_V1 = [
 	'commentaire'
 ] as const;
 
+// Neutralise l'injection de formule (CWE-1236) : une cellule ouverte dans un
+// tableur ne doit jamais être interprétée comme une formule. On préfixe d'une
+// apostrophe toute valeur commençant par un caractère déclencheur.
+function neutraliserFormule(valeur: string): string {
+	return /^[=+\-@\t\r]/.test(valeur) ? `'${valeur}` : valeur;
+}
+
 function champCsv(valeur: string | null): string {
 	if (valeur === null || valeur === '') return '';
-	if (/[;"\n\r]/.test(valeur)) return `"${valeur.replace(/"/g, '""')}"`;
-	return valeur;
+	const sur = neutraliserFormule(valeur);
+	if (/[;"\n\r]/.test(sur)) return `"${sur.replace(/"/g, '""')}"`;
+	return sur;
 }
 
 const registreCsvV1: Adaptateur = {

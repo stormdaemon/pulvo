@@ -18,10 +18,17 @@ const LIBELLES_UNITES: Record<string, string> = {
 	l_hl: 'L/hL', kg_hl: 'kg/hL', g_hl: 'g/hL', ml_hl: 'mL/hL'
 };
 
+// Miroir exact de src/lib/server/exports/adaptateurs.ts : neutralise l'injection
+// de formule (CWE-1236) avant l'échappement CSV, à l'identique côté serveur.
+function neutraliserFormule(valeur: string): string {
+	return /^[=+\-@\t\r]/.test(valeur) ? `'${valeur}` : valeur;
+}
+
 function champ(valeur: string | null | undefined): string {
 	if (valeur === null || valeur === undefined || valeur === '') return '';
-	if (/[;"\n\r]/.test(valeur)) return `"${valeur.replace(/"/g, '""')}"`;
-	return valeur;
+	const sur = neutraliserFormule(valeur);
+	if (/[;"\n\r]/.test(sur)) return `"${sur.replace(/"/g, '""')}"`;
+	return sur;
 }
 
 export async function genererCsvLocal(
