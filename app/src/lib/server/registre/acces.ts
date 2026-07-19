@@ -34,6 +34,21 @@ export async function verifierMembre(
 	};
 }
 
+/**
+ * Résout l'exploitation active de l'utilisateur (V1 : une seule par compte)
+ * pour les flux qui ne portent pas d'`exploitationId` dans l'URL (sync, conflits).
+ * 403 si l'utilisateur n'est membre actif d'aucune exploitation vivante.
+ */
+export async function exigerExploitationDe(utilisateurId: string): Promise<string> {
+	const [ligne] = await sqlClient()`
+		SELECT e.id AS exploitation_id
+		FROM membres_exploitation m
+		JOIN exploitations e ON e.id = m.exploitation_id AND e.supprime_le IS NULL
+		WHERE m.utilisateur_id = ${utilisateurId} AND m.retire_le IS NULL`;
+	if (!ligne) throw Erreurs.accesRefuse();
+	return ligne.exploitation_id as string;
+}
+
 /** Nom affiché dans le registre : nom choisi, sinon partie locale de l'e-mail. */
 export function nomAuteur(utilisateur: { email: string; nomAffiche: string | null }): string {
 	return utilisateur.nomAffiche ?? utilisateur.email.split('@')[0];

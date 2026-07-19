@@ -1,18 +1,12 @@
 import type { RequestHandler } from './$types';
 import { avecErreurs, json } from '$lib/server/http';
-import { Erreurs } from '$lib/server/erreurs';
-import { demanderVerificationEmail, validerSession } from '$lib/server/auth/service';
-import { lireCookieSession } from '$lib/server/auth/cookie';
+import { exigerUtilisateur } from '$lib/server/garde';
+import { demanderVerificationEmail } from '$lib/server/auth/service';
 import { envoyerEmail, urlApp } from '$lib/server/email/mailer';
 
 export const POST: RequestHandler = (event) =>
 	avecErreurs(async () => {
-		let utilisateur = event.locals.utilisateur;
-		if (!utilisateur) {
-			const jetonSession = lireCookieSession(event.cookies);
-			if (jetonSession) utilisateur = (await validerSession(jetonSession))?.utilisateur;
-		}
-		if (!utilisateur) throw Erreurs.nonAuthentifie();
+		const utilisateur = await exigerUtilisateur(event);
 
 		const jeton = await demanderVerificationEmail(utilisateur.id);
 		await envoyerEmail({

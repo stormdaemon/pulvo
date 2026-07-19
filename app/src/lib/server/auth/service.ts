@@ -10,6 +10,7 @@ import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import { sqlClient } from '$lib/server/db/client';
 import { Erreurs } from '$lib/server/erreurs';
 import { genererJeton, hacherJeton } from './jetons';
+import { emailValide, normaliserEmail } from '$lib/server/email/adresse';
 
 const DUREE_SESSION_JOURS = 90;
 const DUREE_VERIFICATION_EMAIL_H = 48;
@@ -23,12 +24,6 @@ export interface UtilisateurPublic {
 	email: string;
 	nomAffiche: string | null;
 	emailVerifieLe: string | null;
-}
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-function normaliserEmail(email: string): string {
-	return email.trim().toLowerCase();
 }
 
 function versPublic(u: {
@@ -60,7 +55,7 @@ async function ouvrirSession(utilisateurId: string, appareilId?: string) {
 
 export async function inscrire(entree: { email: string; motDePasse: string; appareilId?: string }) {
 	const email = normaliserEmail(entree.email);
-	if (!EMAIL_REGEX.test(email)) throw Erreurs.emailInvalide();
+	if (!emailValide(email)) throw Erreurs.emailInvalide();
 	if (entree.motDePasse.length < 8) throw Erreurs.motDePasseTropCourt();
 
 	const hash = await argonHash(entree.motDePasse, PARAMS_ARGON2);
