@@ -1,4 +1,5 @@
 import type { Handle } from '@sveltejs/kit';
+import { dev } from '$app/environment';
 import { validerSession } from '$lib/server/auth/service';
 import { lireCookieSession } from '$lib/server/auth/cookie';
 import { demarrerPlanificateur } from '$lib/server/planificateur';
@@ -38,15 +39,21 @@ const session: Handle = async ({ event, resolve }) => {
  * `frame-ancestors 'none'` interdit l'encadrement (clickjacking) — doublé par
  * X-Frame-Options pour les navigateurs anciens.
  */
+// En développement, Vite injecte des scripts en ligne et recourt à `eval` pour
+// le rechargement à chaud : une CSP stricte empêcherait la page de s'hydrater.
+// L'assouplissement ne concerne QUE `npm run dev` — la production reste stricte.
+const SOURCES_SCRIPT = dev ? "'self' 'unsafe-inline' 'unsafe-eval'" : "'self'";
+
 const CSP = [
 	"default-src 'self'",
 	"base-uri 'self'",
 	"object-src 'none'",
-	"script-src 'self'",
+	`script-src ${SOURCES_SCRIPT}`,
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data: blob:",
 	"font-src 'self'",
-	"connect-src 'self'",
+	// En dev, le rechargement à chaud de Vite passe par un WebSocket local.
+	dev ? "connect-src 'self' ws: wss:" : "connect-src 'self'",
 	// Stripe Checkout est hébergé chez Stripe : on y redirige (navigation),
 	// on ne l'encadre pas. Aucune exception de frame-src n'est donc requise.
 	"form-action 'self' https://checkout.stripe.com",

@@ -36,6 +36,10 @@ export default defineConfig({
 			// Les e2e créent des dizaines de comptes depuis la même adresse : le
 			// limiteur est désactivé ici, sa logique est testée séparément.
 			PULVO_LIMITEUR: 'off',
+			// Aucune tâche de fond pendant les tests : l'amorçage du catalogue
+			// E-Phy (téléchargement de 4 Mo) accaparerait le serveur au démarrage
+			// et retarderait l'hydratation des pages.
+			PULVO_JOBS: 'off',
 			PUBLIC_APP_URL: 'http://localhost:5178',
 			STRIPE_SECRET_KEY: 'sk_test_bidon',
 			STRIPE_WEBHOOK_SECRET: 'whsec_bidon',

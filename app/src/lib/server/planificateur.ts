@@ -22,6 +22,8 @@ const HEURE_CIBLE = 4;
 const MINUTE_CIBLE = 30;
 /** Contrôle toutes les 15 min si le créneau quotidien est passé. */
 const PERIODE_CONTROLE_MS = 15 * 60 * 1000;
+/** Délai avant l'import initial du catalogue, pour ne pas gêner le démarrage. */
+const DELAI_AMORCAGE_MS = 20 * 1000;
 
 let demarre = false;
 let enCours = false;
@@ -92,8 +94,10 @@ export function demarrerPlanificateur(): void {
 	console.log('[jobs] planificateur démarré (quotidien ~04 h 30).');
 
 	// Amorçage : sur une installation neuve, le catalogue produits est vide et la
-	// recherche E-10 ne renverrait rien. On le remplit sans attendre 04 h 30.
-	void amorcerCatalogueSiVide();
+	// recherche E-10 ne renverrait rien. On le remplit sans attendre 04 h 30 —
+	// mais après un court délai : l'import (13 Mo de CSV, 15 000 insertions)
+	// monopolise le processus, et le serveur doit d'abord répondre aux visiteurs.
+	setTimeout(() => void amorcerCatalogueSiVide(), DELAI_AMORCAGE_MS).unref?.();
 }
 
 /** Premier remplissage du miroir E-Phy si la base n'en contient aucun produit. */
