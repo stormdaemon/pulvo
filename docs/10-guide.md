@@ -361,6 +361,8 @@ entière (toutes les requêtes passent aujourd'hui hors transaction).
 - **Lead magnet** (`/api/lead-magnet`) : l'e-mail est capturé et loggé ; brancher l'envoi réel du modèle Excel.
 - **Remboursement Stripe à la suppression RGPD** : l'abonnement est marqué `remboursee_rgpd`, mais le remboursement réel via l'API Stripe est un TODO opérationnel documenté.
 - **Avertissements Svelte** (`state_referenced_locally` dans `FormulaireTraitement.svelte`) : bénins (props stables), à nettoyer un jour.
+- **La base locale (IndexedDB) n'est pas vidée à la déconnexion** : sur un appareil partagé, le registre local du compte précédent reste visible après changement de compte. À traiter avant d'ouvrir le multi-utilisateur en grand — vider Dexie à la déconnexion et au changement d'identité.
+- **La réplique E-Phy locale n'est pas encore alimentée** : la recherche produit interroge le serveur (elle fonctionne donc en ligne, sur les 15 000 produits). Hors ligne, seule la saisie manuelle du produit est disponible — le reste de la saisie fonctionne bien sans réseau. Il manque un endpoint qui serve le catalogue à la PWA pour remplir `ephy_produits` côté Dexie (le code de chargement, `chargerRepliqueEphy`, existe déjà et est testé).
 
 ---
 
