@@ -26,6 +26,15 @@
 	const debut = Date.now();
 	const db = ouvrirBaseLocale();
 
+	/** Contrat de `GET /api/produits/recherche` (voir server/ephy/recherche.ts). */
+	interface ResultatApiProduit {
+		id: string;
+		numeroAmm: string;
+		nomCommercial: string;
+		etatAutorisation: 'autorise' | 'retire';
+		dateRetrait: string | null;
+	}
+
 	// --- Produit ---------------------------------------------------------------
 	interface ProduitChoisi {
 		nom: string;
@@ -78,12 +87,16 @@
 			try {
 				const reponse = await fetch(`/api/produits/recherche?q=${encodeURIComponent(requete)}`);
 				if (reponse.ok) {
-					const { produits } = await reponse.json();
-					resultats = (produits ?? []).map((p: Record<string, string>) => ({
+					// L'API expose du camelCase, la base locale du snake_case : la
+					// conversion est explicite et typée. (Une confusion ici vidait le
+					// nom du produit, et la saisie partait sans produit.)
+					const { produits } = (await reponse.json()) as { produits?: ResultatApiProduit[] };
+					resultats = (produits ?? []).map((p) => ({
 						id: p.id,
-						numero_amm: p.numero_amm,
-						nom_commercial: p.nom_commercial,
-						etat_autorisation: p.etat_autorisation,
+						numero_amm: p.numeroAmm,
+						nom_commercial: p.nomCommercial,
+						etat_autorisation: p.etatAutorisation,
+						date_retrait: p.dateRetrait ?? null,
 						noms_alternatifs: [],
 						nom_normalise: '',
 						noms_alternatifs_normalises: []
@@ -96,7 +109,10 @@
 	}
 
 	function choisirProduit(p: { nom: string; amm: string | null; ephyProduitId: string | null; retire?: boolean; derniereDose?: string; derniereUnite?: string }) {
-		produit = { nom: p.nom, amm: p.amm, ephyProduitId: p.ephyProduitId, retire: p.retire };
+		// Le nom du produit est une mention obligatoire du registre : on refuse de
+		// retenir un produit sans nom plutôt que d'enregistrer une ligne inexploitable.
+		if (!p.nom?.trim()) return;
+		produit = { nom: p.nom.trim(), amm: p.amm, ephyProduitId: p.ephyProduitId, retire: p.retire };
 		if (p.derniereDose) {
 			dose = p.derniereDose.replace('.', ',');
 			doseUnite = p.derniereUnite ?? doseUnite;

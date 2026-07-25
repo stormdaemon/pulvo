@@ -99,3 +99,36 @@ test.describe('Parcours 4 — export du registre conforme (E-16/E-17)', () => {
 			.toBe(true);
 	});
 });
+
+test.describe('Parcours 3 — choix d’un produit issu du catalogue E-Phy', () => {
+	test('le produit choisi dans la recherche garde son nom jusque dans le registre', async ({
+		page
+	}) => {
+		// Catalogue minimal côté serveur : la recherche doit renvoyer ce produit.
+		await executerSql(
+			(sql) => sql`
+				INSERT INTO ephy_produits (numero_amm, nom_commercial, etat_autorisation)
+				VALUES ('2100170', 'CUPROFIX AZ TEST', 'autorise')
+				ON CONFLICT (numero_amm) DO NOTHING`
+		);
+
+		await inscrireEtPreparer(page);
+		await page.getByRole('link', { name: 'Nouveau traitement' }).click();
+		await page.getByRole('button', { name: /Rechercher un/ }).click();
+		await page.getByPlaceholder('Nom du produit ou n° AMM').fill('CUPROFIX AZ TEST');
+
+		// On choisit un résultat du catalogue (et non la saisie manuelle) : c'est ce
+		// chemin qui perdait le nom du produit à cause du camelCase de l'API.
+		await page.getByRole('button', { name: /CUPROFIX AZ TEST/ }).first().click();
+
+		await page.getByLabel('Dose', { exact: true }).fill('2,5');
+		const caseParcelle = page.locator('.parcelles input[type="checkbox"]').first();
+		if (!(await caseParcelle.isChecked())) await caseParcelle.check();
+		await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+		await page.waitForURL('**/app');
+
+		// Le nom doit figurer dans le registre — et la ligne ne doit pas être rejetée.
+		await expect(page.getByText(/CUPROFIX AZ TEST — 2,5 kg\/ha/)).toBeVisible();
+		await expect(page.getByText('À vérifier')).toHaveCount(0);
+	});
+});
