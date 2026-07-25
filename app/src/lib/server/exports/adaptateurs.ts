@@ -53,10 +53,21 @@ const COLONNES_CSV_V1 = [
 	'commentaire'
 ] as const;
 
+/**
+ * Caractères qui font interpréter une cellule comme une FORMULE par Excel,
+ * LibreOffice et Google Sheets (injection de formule CSV, OWASP).
+ * Le registre est ouvert dans un tableur par l'exploitant ET transmis à
+ * l'administration : une saisie malveillante (« =cmd|… ») ne doit jamais s'y
+ * exécuter. On désamorce en préfixant d'une apostrophe, convention reconnue des
+ * tableurs, qui affiche la valeur telle quelle sans l'exécuter.
+ */
+const DEBUTS_DANGEREUX = /^[=+\-@\t\r]/;
+
 function champCsv(valeur: string | null): string {
 	if (valeur === null || valeur === '') return '';
-	if (/[;"\n\r]/.test(valeur)) return `"${valeur.replace(/"/g, '""')}"`;
-	return valeur;
+	const sur = DEBUTS_DANGEREUX.test(valeur) ? `'${valeur}` : valeur;
+	if (/[;"\n\r]/.test(sur)) return `"${sur.replace(/"/g, '""')}"`;
+	return sur;
 }
 
 const registreCsvV1: Adaptateur = {

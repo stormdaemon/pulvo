@@ -149,6 +149,32 @@ describe('exports — registre CSV v1 (arrêté du 24/12/2025)', () => {
 		expect(resultat.contenu).toContain('"PRODUIT; ""SPÉCIAL"""');
 	});
 
+	it('neutralise les formules de tableur (injection CSV, OWASP)', async () => {
+		const { utilisateur, exploitation, parcelle } = await contexte();
+		// Un nom de produit malveillant : ouvert dans Excel, « = » lance une formule.
+		await traitementDeReference(utilisateur.id, exploitation.id, parcelle.id, {
+			produit: { nomSaisi: '=cmd|\'/c calc\'!A1', ammSaisi: null },
+			commentaire: '@SUM(1+1)'
+		});
+
+		const resultat = await genererExport(utilisateur.id, exploitation.id, {
+			type: 'registre',
+			formatCode: 'registre_csv',
+			formatVersion: 1
+		});
+
+		// Aucune cellule ne commence par un caractère exécutable…
+		for (const ligne of resultat.contenu.split('\n').slice(1).filter(Boolean)) {
+			for (const cellule of ligne.split(';')) {
+				const nu = cellule.replace(/^"|"$/g, '');
+				expect(nu.startsWith('=') || nu.startsWith('@') || nu.startsWith('+')).toBe(false);
+			}
+		}
+		// … mais la donnée reste lisible (désamorcée, pas effacée).
+		expect(resultat.contenu).toContain('calc');
+		expect(resultat.contenu).toContain('SUM(1+1)');
+	});
+
 	it('filtre par période', async () => {
 		const { utilisateur, exploitation, parcelle } = await contexte();
 		await traitementDeReference(utilisateur.id, exploitation.id, parcelle.id, { dateTraitement: '2026-06-12' });
