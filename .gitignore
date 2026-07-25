@@ -17,3 +17,8 @@ images/
 *.log
 .DS_Store
 Thumbs.db
+
+# Artefacts de test Playwright (traces, captures d'échec)
+app/test-results/
+app/playwright-report/
+app/tests/e2e/captures/
