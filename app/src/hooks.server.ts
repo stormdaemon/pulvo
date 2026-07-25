@@ -1,5 +1,4 @@
 import type { Handle } from '@sveltejs/kit';
-import { dev } from '$app/environment';
 import { validerSession } from '$lib/server/auth/service';
 import { lireCookieSession } from '$lib/server/auth/cookie';
 import { demarrerPlanificateur } from '$lib/server/planificateur';
@@ -28,45 +27,14 @@ const session: Handle = async ({ event, resolve }) => {
 /**
  * En-têtes de sécurité (OWASP Secure Headers).
  *
- * La CSP est stricte : aucune source externe n'est autorisée — Pulvo
- * auto-héberge ses polices, ses images et son JavaScript (doc 06 § 1.3), et
- * n'embarque aucun script tiers. Seule exception nécessaire : `'unsafe-inline'`
- * pour les styles, car Svelte injecte des styles en ligne au rendu ; le risque
- * résiduel est faible (pas d'exécution de code) et sera levé le jour où l'on
- * passera aux nonces de style.
- *
- * `connect-src` autorise `self` uniquement : la PWA ne parle qu'à sa propre API.
- * `frame-ancestors 'none'` interdit l'encadrement (clickjacking) — doublé par
- * X-Frame-Options pour les navigateurs anciens.
+ * La CSP elle-même n'est PAS posée ici mais dans `vite.config.ts`
+ * (`kit.csp`) : SvelteKit doit pouvoir signer son script d'amorçage en ligne,
+ * sans quoi les pages ne s'hydratent pas. On complète ici les en-têtes que
+ * SvelteKit ne gère pas.
  */
-// En développement, Vite injecte des scripts en ligne et recourt à `eval` pour
-// le rechargement à chaud : une CSP stricte empêcherait la page de s'hydrater.
-// L'assouplissement ne concerne QUE `npm run dev` — la production reste stricte.
-const SOURCES_SCRIPT = dev ? "'self' 'unsafe-inline' 'unsafe-eval'" : "'self'";
-
-const CSP = [
-	"default-src 'self'",
-	"base-uri 'self'",
-	"object-src 'none'",
-	`script-src ${SOURCES_SCRIPT}`,
-	"style-src 'self' 'unsafe-inline'",
-	"img-src 'self' data: blob:",
-	"font-src 'self'",
-	// En dev, le rechargement à chaud de Vite passe par un WebSocket local.
-	dev ? "connect-src 'self' ws: wss:" : "connect-src 'self'",
-	// Stripe Checkout est hébergé chez Stripe : on y redirige (navigation),
-	// on ne l'encadre pas. Aucune exception de frame-src n'est donc requise.
-	"form-action 'self' https://checkout.stripe.com",
-	"frame-ancestors 'none'",
-	"manifest-src 'self'",
-	"worker-src 'self'",
-	'upgrade-insecure-requests'
-].join('; ');
-
 const enTetesSecurite: Handle = async ({ event, resolve }) => {
 	const reponse = await resolve(event);
 
-	reponse.headers.set('Content-Security-Policy', CSP);
 	reponse.headers.set('X-Content-Type-Options', 'nosniff');
 	reponse.headers.set('X-Frame-Options', 'DENY');
 	reponse.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
