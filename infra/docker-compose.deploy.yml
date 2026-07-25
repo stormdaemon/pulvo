@@ -1,0 +1,68 @@
+# Déploiement Pulvo sur le VPS partagé : le reverse-proxy TLS est assuré par le
+# nginx de l'hôte (qui sert déjà d'autres sites), pas par Caddy. L'app n'est
+# exposée que sur 127.0.0.1:3002 ; Postgres reste interne à Docker.
+#
+#   cd /root/pulvo
+#   docker compose -f infra/docker-compose.deploy.yml --env-file .env up -d --build
+#
+# (Le fichier infra/docker-compose.prod.yml, lui, embarque Caddy : il sert au cas
+# d'un VPS dédié à Pulvo, sans autre site à héberger.)
+name: pulvo
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3002:3000"
+    # Permet au conteneur de joindre le Postfix de l'hôte (relais e-mail sortant).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      AUTH_SECRET: ${AUTH_SECRET}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+      STRIPE_PRICE_ID_ANNUEL: ${STRIPE_PRICE_ID_ANNUEL}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL}
+      SMTP_URL: ${SMTP_URL}
+      EMAIL_FROM: ${EMAIL_FROM}
+      ORIGIN: ${PUBLIC_APP_URL}
+      BODY_SIZE_LIMIT: "1M"
+      # Les tâches quotidiennes (échéances d'abonnement, rafraîchissement E-Phy)
+      # tournent DANS ce processus : voir src/lib/server/planificateur.ts.
+      # Aucun conteneur cron n'est nécessaire — et l'image élaguée n'a de toute
+      # façon pas d'exécuteur TypeScript.
+      PULVO_JOBS: "on"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pulvo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: pulvo
+    volumes:
+      - pulvo-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulvo -d pulvo"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pulvo-db:
+
+# Sous-réseau figé : le Postfix de l'hôte écoute sur la gateway 172.18.0.1 ;
+# on garantit qu'elle ne change pas au recreate.
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.18.0.0/16
+          gateway: 172.18.0.1
