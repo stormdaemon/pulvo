@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { avecErreurs, json, lireJson } from '$lib/server/http';
+import { avecErreurs, json, limiter, lireJson } from '$lib/server/http';
 
 // Endpoint minimal du lead magnet « modèle Excel » (docs/02-seo.md § 5).
 // Valide l'adresse e-mail et confirme la réception. Aucun stockage en base pour
@@ -12,6 +12,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const POST: RequestHandler = (event) =>
 	avecErreurs(async () => {
+		limiter(event, 'lead_magnet');
 		const { email, profil } = await lireJson<{ email?: string; profil?: string }>(event.request);
 		const adresse = email?.trim().toLowerCase() ?? '';
 

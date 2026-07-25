@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { avecErreurs, json, lireJson } from '$lib/server/http';
+import { avecErreurs, json, limiter, lireJson } from '$lib/server/http';
 import { demanderReinitialisationMdp } from '$lib/server/auth/service';
 import { envoyerEmail, urlApp } from '$lib/server/email/mailer';
 
@@ -7,6 +7,7 @@ import { envoyerEmail, urlApp } from '$lib/server/email/mailer';
 export const POST: RequestHandler = (event) =>
 	avecErreurs(async () => {
 		const { email } = await lireJson<{ email?: string }>(event.request);
+		limiter(event, 'mot_de_passe_oublie', email);
 		if (email) {
 			const jeton = await demanderReinitialisationMdp(email);
 			if (jeton) {

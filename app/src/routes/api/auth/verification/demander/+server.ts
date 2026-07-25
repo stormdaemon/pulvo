@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { avecErreurs, json } from '$lib/server/http';
+import { avecErreurs, json, limiter } from '$lib/server/http';
 import { Erreurs } from '$lib/server/erreurs';
 import { demanderVerificationEmail, validerSession } from '$lib/server/auth/service';
 import { lireCookieSession } from '$lib/server/auth/cookie';
@@ -7,6 +7,7 @@ import { envoyerEmail, urlApp } from '$lib/server/email/mailer';
 
 export const POST: RequestHandler = (event) =>
 	avecErreurs(async () => {
+		limiter(event, 'verification_email');
 		let utilisateur = event.locals.utilisateur;
 		if (!utilisateur) {
 			const jetonSession = lireCookieSession(event.cookies);

@@ -21,7 +21,8 @@ export type CodeErreur =
 	| 'deja_abonne'
 	| 'limite_utilisateurs'
 	| 'invitation_deja_envoyee'
-	| 'invitation_invalide';
+	| 'invitation_invalide'
+	| 'trop_de_tentatives';
 
 export class ErreurMetier extends Error {
 	constructor(

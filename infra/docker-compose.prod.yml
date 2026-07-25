@@ -7,6 +7,9 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    environment:
+      # Hôte servi : <ip-avec-tirets>.sslip.io tant qu'il n'y a pas de domaine.
+      PULVO_HOST: ${PULVO_HOST}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -49,25 +52,10 @@ services:
       timeout: 5s
       retries: 10
 
-  # Jobs quotidiens (échéances Stripe, import E-Phy, rapprochement) — 04 h 30.
-  cron:
-    build:
-      context: ..
-      dockerfile: infra/Dockerfile
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: ${DATABASE_URL}
-      AUTH_SECRET: ${AUTH_SECRET}
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
-      SMTP_URL: ${SMTP_URL}
-      EMAIL_FROM: ${EMAIL_FROM}
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        echo '30 4 * * * cd /app && npx tsx scripts/jobs-quotidiens.ts >> /proc/1/fd/1 2>&1' | crontab - && crond -f
-    depends_on:
-      db:
-        condition: service_healthy
+  # Pas de conteneur cron : les tâches quotidiennes (échéances d'abonnement,
+  # rafraîchissement E-Phy) tournent DANS le processus applicatif
+  # (src/lib/server/planificateur.ts). L'image de production est élaguée des
+  # dépendances de développement : elle n'a pas d'exécuteur TypeScript.
 
 volumes:
   pulvo-db:

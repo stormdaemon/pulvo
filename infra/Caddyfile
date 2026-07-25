@@ -1,17 +1,24 @@
 # Reverse proxy Pulvo — TLS automatique (Let's Encrypt).
-# Remplacer pulvo.fr par votre domaine réel avant le premier déploiement.
-pulvo.fr {
+#
+# L'hôte vient de la variable PULVO_HOST :
+#   - sans nom de domaine : 72-62-190-249.sslip.io  (sslip.io résout l'IP
+#     encodée dans le nom, ce qui permet un vrai certificat Let's Encrypt) ;
+#   - le jour où le domaine existe : pulvo.fr — rien d'autre à changer.
+{$PULVO_HOST} {
 	encode zstd gzip
 	reverse_proxy app:3000
 
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
+		# Ne jamais annoncer le serveur (réduction de surface).
+		-Server
 	}
-}
 
-www.pulvo.fr {
-	redir https://pulvo.fr{uri} permanent
+	# Journalisation utile au support sans conserver de données personnelles.
+	log {
+		output stdout
+		format console
+	}
 }

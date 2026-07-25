@@ -33,6 +33,9 @@ export default defineConfig({
 		env: {
 			DATABASE_URL: 'postgres://pulvo:pulvo_dev@localhost:5433/pulvo_test',
 			AUTH_SECRET: 'secret-e2e',
+			// Les e2e créent des dizaines de comptes depuis la même adresse : le
+			// limiteur est désactivé ici, sa logique est testée séparément.
+			PULVO_LIMITEUR: 'off',
 			PUBLIC_APP_URL: 'http://localhost:5178',
 			STRIPE_SECRET_KEY: 'sk_test_bidon',
 			STRIPE_WEBHOOK_SECRET: 'whsec_bidon',

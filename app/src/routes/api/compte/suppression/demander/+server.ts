@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { avecErreurs, json } from '$lib/server/http';
+import { avecErreurs, json, limiter } from '$lib/server/http';
 import { exigerUtilisateur } from '$lib/server/garde';
 import { demanderSuppression } from '$lib/server/rgpd/suppression';
 
@@ -9,6 +9,7 @@ import { demanderSuppression } from '$lib/server/rgpd/suppression';
  */
 export const POST: RequestHandler = (event) =>
 	avecErreurs(async () => {
+		limiter(event, 'suppression_compte');
 		const utilisateur = await exigerUtilisateur(event);
 		await demanderSuppression(utilisateur.id);
 		return json({ envoye: true }, { status: 202 });
