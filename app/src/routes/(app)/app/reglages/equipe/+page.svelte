@@ -185,13 +185,6 @@
 		font-size: 15px;
 		line-height: 22px;
 	}
-	.erreur-globale {
-		background: var(--erreur-fond);
-		color: var(--erreur-texte);
-		padding: var(--esp-3) var(--esp-4);
-		border-radius: var(--rayon-m);
-		font-size: 15px;
-	}
 	ul {
 		list-style: none;
 		margin: 0;

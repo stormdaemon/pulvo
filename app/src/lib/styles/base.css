@@ -82,6 +82,20 @@ input[type='number'] {
 	}
 }
 
+/*
+ * Bandeau d'erreur de formulaire (doc 06 § 3.2). Défini une seule fois ici :
+ * il apparaissait à l'identique dans une dizaine d'écrans, avec le risque de
+ * diverger au premier ajustement.
+ */
+.erreur-globale {
+	background: var(--erreur-fond);
+	color: var(--erreur-texte);
+	padding: var(--esp-3) var(--esp-4);
+	border-radius: var(--rayon-m);
+	font-size: 15px;
+	line-height: 22px;
+}
+
 /* Utilitaires d'accessibilité. */
 .visuellement-cache {
 	position: absolute;

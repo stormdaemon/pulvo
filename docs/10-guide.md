@@ -178,11 +178,58 @@ C'est le cœur du produit. Principe : **toute écriture est locale d'abord, touj
 
 ## 5. Déployer sur le VPS
 
-### Prérequis
-- Un VPS Linux (Hetzner CX32 recommandé, ~8 €/mois) avec Docker et Docker Compose.
-- Un nom de domaine pointant (A/AAAA) vers l'IP du VPS.
+### 5.a Le déploiement EN PLACE (à jour au 25 juillet 2026)
 
-### Procédure
+Pulvo tourne sur le VPS Hostinger `72.62.190.249`, à l'adresse
+**https://pulvo.duckdns.org**.
+
+Particularité : ce VPS héberge **plusieurs sites** (`irenee-institut.org`,
+`wikibible.fr`, Pulvo). Le reverse-proxy TLS est donc le **nginx de l'hôte**
+(certificats Let's Encrypt via certbot), et surtout **pas Caddy** — qui ne
+pourrait pas prendre les ports 80/443 déjà occupés. L'application n'écoute que
+sur `127.0.0.1:3002`, nginx la publie.
+
+```
+Internet → nginx (hôte, TLS certbot) → 127.0.0.1:3002 → conteneur app → conteneur db
+```
+
+Fichiers :
+- code et configuration : `/root/pulvo` (clone de la branche `static`) ;
+- secrets : `/root/pulvo/.env` (**clés Stripe LIVE**, SMTP, mot de passe base) ;
+- compose : `infra/docker-compose.deploy.yml` (versionné) ;
+- vhost nginx : `/etc/nginx/sites-enabled/pulvo.duckdns.org` ;
+- sauvegardes : `/root/sauvegardes/`.
+
+**Mettre à jour (la procédure courante) :**
+```bash
+ssh root@72.62.190.249
+cd /root/pulvo
+# sauvegarde d'abord — Stripe est en LIVE
+docker compose -f infra/docker-compose.deploy.yml --env-file .env exec -T db \
+  pg_dump -U pulvo pulvo | gzip > /root/sauvegardes/pulvo-$(date +%F-%H%M).sql.gz
+git fetch origin && git reset --hard origin/static
+docker compose -f infra/docker-compose.deploy.yml --env-file .env up -d --build
+docker compose -f infra/docker-compose.deploy.yml --env-file .env logs -f app
+```
+Les migrations s'appliquent seules au démarrage ; le catalogue E-Phy se remplit
+tout seul s'il est vide (≈ 15 000 produits, 1 minute).
+
+**Revenir en arrière :**
+```bash
+cd /root/pulvo && git reset --hard <commit_precedent>
+docker compose -f infra/docker-compose.deploy.yml --env-file .env up -d --build
+# et si une migration doit être annulée :
+gunzip -c /root/sauvegardes/pulvo-<date>.sql.gz | \
+  docker compose -f infra/docker-compose.deploy.yml --env-file .env exec -T db psql -U pulvo pulvo
+```
+
+### 5.b Repartir de zéro sur un VPS DÉDIÉ (avec Caddy)
+
+Si un jour Pulvo a son propre serveur, `infra/docker-compose.prod.yml` embarque
+Caddy et gère le TLS tout seul — il suffit de renseigner `PULVO_HOST`
+(un domaine, ou `<ip-avec-tirets>.sslip.io` en l'absence de domaine).
+
+### Procédure (VPS dédié)
 ```bash
 # 1. Sur le VPS, cloner le dépôt
 git clone <url> /srv/pulvo && cd /srv/pulvo
@@ -276,6 +323,34 @@ L'export local (hors ligne) a son miroir dans `app/src/lib/client/export-local.t
 - [ ] **RGPD / légal** : compléter les pages `/mentions-legales`, `/confidentialite`, `/cgu` (placeholders `[À COMPLÉTER : …]` à renseigner : raison sociale, hébergeur, délégué éventuel). Vérifier la bannière de vérification e-mail et le parcours de suppression de compte.
 - [ ] **Lighthouse** : landing > 90 en performance et accessibilité (voir `docs/09-…` / rapport de la phase 9).
 - [ ] **Images** : les 54 visuels dans `app/static/images/` ; **le logo reste à vectoriser proprement** (les SVG actuels encapsulent du PNG — voir `docs/07b-rapport-images.md`).
+
+---
+
+## 7 bis. Sécurité — ce qui est en place (OWASP)
+
+| Risque | Mesure |
+|---|---|
+| **Force brute** (A07) | Limitation de débit par IP **et** par compte visé : 10 connexions / 5 min puis blocage 15 min ; 5 inscriptions ou demandes de mot de passe / heure. Une connexion réussie efface le compteur. Code : `src/lib/server/securite/limiteur.ts`, réglages dans `REGLES`. |
+| **XSS / injection de contenu** (A03) | CSP stricte sans aucune source externe (`script-src 'self'`), posée par `src/hooks.server.ts`. Pulvo auto-héberge polices, images et scripts — aucun tiers à autoriser. |
+| **Injection de formule CSV** | Une cellule commençant par `= + - @` est désamorcée par une apostrophe : le registre ouvert dans Excel (par l'exploitant ou par l'administration) n'exécute rien. |
+| **Clickjacking** | `frame-ancestors 'none'` + `X-Frame-Options: DENY`. |
+| **Vol de session** | Cookie `httpOnly`, `sameSite=lax`, `secure` en production ; jeton de 256 bits stocké **haché** (SHA-256) en base ; révocation serveur possible. |
+| **Mots de passe** | argon2id (paramètres OWASP), jamais de mot de passe en clair ni en journal. |
+| **Énumération de comptes** | Connexion et « mot de passe oublié » renvoient une réponse identique que le compte existe ou non. |
+| **Injection SQL** (A03) | Requêtes paramétrées (postgres.js) ; aucune concaténation ; noms de tables issus d'une liste fermée. |
+| **Cloisonnement des exploitations** | Chaque écriture passe par `verifierMembre()` et chaque requête filtre `exploitation_id`. Tests de non-régression inter-tenant dans `tests/registre.test.ts`. |
+| **Webhooks Stripe** | Signature vérifiée (`constructEvent`) ; événements idempotents par `stripe_event_id`. |
+| **Transport** | HTTPS forcé (redirection 301) + HSTS 1 an. |
+| **Surface** | Aucun port de base exposé hors Docker ; conteneur applicatif en utilisateur `node` (non-root) ; `BODY_SIZE_LIMIT` à 1 Mo. |
+
+**Limite connue, à traiter avant d'avoir beaucoup de clients** : la RLS
+PostgreSQL est bien créée par la migration `0002`, mais l'application se
+connecte avec un rôle **superutilisateur**, qui contourne toute RLS. Le
+cloisonnement repose donc aujourd'hui sur la couche applicative (systématique et
+testée), pas sur la base. Pour activer la ceinture : créer le rôle `pulvo_app`
+(déjà prévu, sans `DELETE`), y pointer `DATABASE_URL`, et ouvrir chaque
+transaction par `SET LOCAL app.exploitation_id`. C'est un chantier à part
+entière (toutes les requêtes passent aujourd'hui hors transaction).
 
 ---
 

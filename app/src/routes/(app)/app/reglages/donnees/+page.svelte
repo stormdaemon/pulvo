@@ -104,12 +104,6 @@
 		color: var(--attente-texte);
 		font-weight: 600;
 	}
-	.erreur-globale {
-		background: var(--erreur-fond);
-		color: var(--erreur-texte);
-		padding: var(--esp-3) var(--esp-4);
-		border-radius: var(--rayon-m);
-	}
 	.note {
 		font-size: 13px;
 		color: var(--encre-secondaire);

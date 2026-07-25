@@ -370,13 +370,6 @@
 		border-radius: var(--rayon-m);
 		padding: var(--esp-3) var(--esp-4);
 	}
-	.erreur-globale {
-		background: var(--erreur-fond);
-		color: var(--erreur-texte);
-		padding: var(--esp-3) var(--esp-4);
-		border-radius: var(--rayon-m);
-		font-size: 15px;
-	}
 	.encart-bloquant {
 		background: var(--attente-fond);
 		color: var(--attente-texte);

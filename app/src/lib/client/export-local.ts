@@ -6,17 +6,13 @@
  * un nouveau format = une nouvelle version, ajoutée des deux côtés.
  */
 import type { BaseLocale } from './db';
+import { uniteLisible } from './dates';
 
 const COLONNES = [
 	'siret', 'exploitation', 'parcelle', 'ilot_pac', 'culture', 'produit_nom',
 	'numero_amm', 'dose_valeur', 'dose_unite', 'date_traitement', 'heure_traitement',
 	'surface_traitee_ha', 'volume_traite_l', 'production_bio', 'auteur', 'commentaire'
 ];
-
-const LIBELLES_UNITES: Record<string, string> = {
-	l_ha: 'L/ha', kg_ha: 'kg/ha', g_ha: 'g/ha', ml_ha: 'mL/ha',
-	l_hl: 'L/hL', kg_hl: 'kg/hL', g_hl: 'g/hL', ml_hl: 'mL/hL'
-};
 
 function champ(valeur: string | null | undefined): string {
 	if (valeur === null || valeur === undefined || valeur === '') return '';
@@ -45,7 +41,7 @@ export async function genererCsvLocal(
 		return [
 			meta.siret, meta.exploitationNom, parcelle?.nom ?? '', parcelle?.reference_ilot_pac ?? '',
 			t.culture, t.produit_nom, t.numero_amm ?? '', t.dose_valeur,
-			LIBELLES_UNITES[t.dose_unite] ?? t.dose_unite, t.date_traitement,
+			uniteLisible(t.dose_unite), t.date_traitement,
 			t.heure_traitement?.slice(0, 5) ?? '', t.surface_traitee_ha ?? '', t.volume_traite_l ?? '',
 			t.statut_bio, t.auteur_nom ?? '', t.commentaire ?? ''
 		].map(champ).join(';');
