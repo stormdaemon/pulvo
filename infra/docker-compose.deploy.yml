@@ -28,6 +28,10 @@ services:
       PUBLIC_APP_URL: ${PUBLIC_APP_URL}
       SMTP_URL: ${SMTP_URL}
       EMAIL_FROM: ${EMAIL_FROM}
+      # Transport e-mail prioritaire : Web App Apps Script (voir § 6 bis du
+      # guide) — si absents, repli SMTP ci-dessus.
+      GAS_MAILER_URL: ${GAS_MAILER_URL:-}
+      GAS_MAILER_SECRET: ${GAS_MAILER_SECRET:-}
       ORIGIN: ${PUBLIC_APP_URL}
       BODY_SIZE_LIMIT: "1M"
       # Les tâches quotidiennes (échéances d'abonnement, rafraîchissement E-Phy)
