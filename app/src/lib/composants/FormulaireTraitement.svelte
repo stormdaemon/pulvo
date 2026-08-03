@@ -2,29 +2,43 @@
 	// E-09/E-10/E-11 — Saisie d'un traitement. Le cas nominal (produit favori,
 	// une parcelle) ne demande aucune frappe clavier. Enregistrement local
 	// d'abord, TOUJOURS : succès en < 1 s, réseau ou pas.
+	// Mode édition (E-35) : prop `traitement` — valeurs pré-remplies, bouton
+	// « Enregistrer les modifications », opération « modification » tracée.
 	import { Search, Check, TriangleAlert, X } from '@lucide/svelte';
 	import Bouton from '$lib/composants/Bouton.svelte';
 	import Champ from '$lib/composants/Champ.svelte';
 	import { ouvrirBaseLocale, type EphyProduitLocal, type ParcelleLocale, type TraitementLocal } from '$lib/client/db';
-	import { rechercherProduitLocal } from '$lib/client/recherche-produit';
-	import { creerTraitementLocal } from '$lib/client/registre-local';
-	import { surfaceFr } from '$lib/client/dates';
+	import {
+		rechercherProduitLocal,
+		produitsPopulaires,
+		dateRepliqueEphy,
+		repliquePerimee
+	} from '$lib/client/recherche-produit';
+	import { creerTraitementLocal, modifierTraitementLocal } from '$lib/client/registre-local';
+	import { surfaceFr, jourMois, nombreFr, uniteLisible } from '$lib/client/dates';
 	import { lancerSynchronisation } from '$lib/client/etat.svelte';
 
 	let {
 		parcelles,
 		valeursInitiales = null,
-		libelleBouton = 'Enregistrer',
+		traitement = null,
+		libelleBouton,
 		onEnregistre
 	}: {
 		parcelles: ParcelleLocale[];
 		valeursInitiales?: Partial<TraitementLocal> | null;
+		/** Mode édition (E-35) : la ligne de registre à modifier. */
+		traitement?: TraitementLocal | null;
 		libelleBouton?: string;
 		onEnregistre: (lignes: TraitementLocal[], dureeSecondes: number) => void;
 	} = $props();
 
 	const debut = Date.now();
 	const db = ouvrirBaseLocale();
+	// En édition, la ligne existante fait office de valeurs initiales.
+	const init: Partial<TraitementLocal> | null = traitement ?? valeursInitiales;
+	const libelleBoutonEffectif =
+		libelleBouton ?? (traitement ? 'Enregistrer les modifications' : 'Enregistrer');
 
 	/** Contrat de `GET /api/produits/recherche` (voir server/ephy/recherche.ts). */
 	interface ResultatApiProduit {
@@ -43,11 +57,11 @@
 		retire?: boolean;
 	}
 	let produit = $state<ProduitChoisi | null>(
-		valeursInitiales?.produit_nom
+		init?.produit_nom
 			? {
-					nom: valeursInitiales.produit_nom,
-					amm: valeursInitiales.numero_amm ?? null,
-					ephyProduitId: valeursInitiales.ephy_produit_id ?? null
+					nom: init.produit_nom,
+					amm: init.numero_amm ?? null,
+					ephyProduitId: init.ephy_produit_id ?? null
 				}
 			: null
 	);
@@ -55,6 +69,10 @@
 	let rechercheOuverte = $state(false);
 	let requete = $state('');
 	let resultats = $state<EphyProduitLocal[]>([]);
+	let populaires = $state<EphyProduitLocal[]>([]);
+	let nbProduitsReplique = $state<number | null>(null);
+	let dateReplique = $state<Date | null>(null);
+	let repliqueEstPerimee = $state(false);
 	let saisieManuelleOuverte = $state(false);
 	let nomManuel = $state('');
 	let ammManuel = $state('');
@@ -77,13 +95,30 @@
 				}
 			}
 			favoris = [...vus.values()].slice(0, 8);
+			// En édition/duplication, la « dernière dose » sert de reprise sur l'erreur dose.
+			if (produit && !derniereDoseProduit) {
+				const favori = favoris.find((f) => f.nom === produit!.nom);
+				if (favori) derniereDoseProduit = { dose: favori.derniereDose, unite: favori.derniereUnite };
+			}
 		})();
 	});
 
+	async function ouvrirRecherche() {
+		rechercheOuverte = true;
+		if (nbProduitsReplique !== null) return;
+		// État de la réplique une seule fois : recherche locale en priorité (E-10),
+		// bandeau de fraîcheur au-delà de 30 jours, section « Les plus utilisés ».
+		nbProduitsReplique = await db.ephy_produits.count();
+		dateReplique = await dateRepliqueEphy(db);
+		repliqueEstPerimee = await repliquePerimee(db);
+		populaires = await produitsPopulaires(db);
+	}
+
 	async function rechercher() {
 		resultats = requete.trim().length >= 2 ? await rechercherProduitLocal(db, requete) : [];
-		// Réplique locale vide (premier usage en ligne) : repli serveur.
-		if (resultats.length === 0 && requete.trim().length >= 3 && navigator.onLine) {
+		// La réplique locale fait foi. Repli serveur UNIQUEMENT si elle est vide
+		// (premier usage en ligne, réplique pas encore téléchargée).
+		if (resultats.length === 0 && nbProduitsReplique === 0 && requete.trim().length >= 3 && navigator.onLine) {
 			try {
 				const reponse = await fetch(`/api/produits/recherche?q=${encodeURIComponent(requete)}`);
 				if (reponse.ok) {
@@ -113,6 +148,7 @@
 		// retenir un produit sans nom plutôt que d'enregistrer une ligne inexploitable.
 		if (!p.nom?.trim()) return;
 		produit = { nom: p.nom.trim(), amm: p.amm, ephyProduitId: p.ephyProduitId, retire: p.retire };
+		derniereDoseProduit = p.derniereDose ? { dose: p.derniereDose, unite: p.derniereUnite ?? doseUnite } : null;
 		if (p.derniereDose) {
 			dose = p.derniereDose.replace('.', ',');
 			doseUnite = p.derniereUnite ?? doseUnite;
@@ -123,10 +159,12 @@
 	}
 
 	// --- Dose ------------------------------------------------------------------
-	let dose = $state(valeursInitiales?.dose_valeur?.replace('.', ',') ?? '');
-	let doseUnite = $state(valeursInitiales?.dose_unite ?? 'kg_ha');
+	let dose = $state(init?.dose_valeur?.replace('.', ',') ?? '');
+	let doseUnite = $state(init?.dose_unite ?? 'kg_ha');
 	let dosePreRemplie = $state(false);
 	let erreurDose = $state<string | null>(null);
+	/** Dernière dose connue pour le produit choisi — bouton de reprise (E-09). */
+	let derniereDoseProduit = $state<{ dose: string; unite: string } | null>(null);
 	const unites = [
 		{ code: 'l_ha', libelle: 'L/ha' },
 		{ code: 'kg_ha', libelle: 'kg/ha' },
@@ -136,9 +174,17 @@
 		{ code: 'g_hl', libelle: 'g/hL' }
 	];
 
+	function reprendreDerniereDose() {
+		if (!derniereDoseProduit) return;
+		dose = derniereDoseProduit.dose.replace('.', ',');
+		doseUnite = derniereDoseProduit.unite;
+		erreurDose = null;
+		dosePreRemplie = true;
+	}
+
 	// --- Parcelles ---------------------------------------------------------------
 	let selection = $state<Set<string>>(
-		new Set(valeursInitiales?.parcelle_id ? [valeursInitiales.parcelle_id] : parcelles.length === 1 ? [parcelles[0].id] : [])
+		new Set(init?.parcelle_id ? [init.parcelle_id] : parcelles.length === 1 ? [parcelles[0].id] : [])
 	);
 	let toutesVisibles = $state(parcelles.length <= 4);
 	let erreurParcelles = $state<string | null>(null);
@@ -149,10 +195,15 @@
 	);
 
 	function basculerParcelle(id: string) {
-		const s = new Set(selection);
-		if (s.has(id)) s.delete(id);
-		else s.add(id);
-		selection = s;
+		if (traitement) {
+			// Édition : une ligne = une parcelle, la case agit comme un choix unique.
+			selection = new Set([id]);
+		} else {
+			const s = new Set(selection);
+			if (s.has(id)) s.delete(id);
+			else s.add(id);
+			selection = s;
+		}
 		erreurParcelles = null;
 		surfaceModifiee = false;
 	}
@@ -160,20 +211,38 @@
 	// --- Date, heure, surface, commentaire --------------------------------------
 	const aujourdHui = new Date().toISOString().slice(0, 10);
 	const hier = new Date(Date.now() - 86400_000).toISOString().slice(0, 10);
-	let choixDate = $state<'aujourdhui' | 'hier' | 'autre'>('aujourdhui');
-	let dateAutre = $state(valeursInitiales?.date_traitement ?? '');
-	let heure = $state(valeursInitiales?.heure_traitement ?? new Date().toTimeString().slice(0, 5));
-	let surface = $state('');
-	let surfaceModifiee = $state(false);
-	let commentaire = $state('');
-	let commentaireOuvert = $state(false);
+	let choixDate = $state<'aujourdhui' | 'hier' | 'autre'>(
+		traitement?.date_traitement
+			? traitement.date_traitement === aujourdHui
+				? 'aujourdhui'
+				: traitement.date_traitement === hier
+					? 'hier'
+					: 'autre'
+			: 'aujourdhui'
+	);
+	let dateAutre = $state(init?.date_traitement ?? '');
+	let heure = $state(init?.heure_traitement ?? new Date().toTimeString().slice(0, 5));
+	// La surface est une vraie donnée du formulaire : pré-remplie avec la somme
+	// des parcelles cochées, recalculée tant qu'elle n'a pas été retouchée (E-09 § 7).
+	let surface = $state(init?.surface_traitee_ha?.replace('.', ',') ?? '');
+	let surfaceModifiee = $state(!!init?.surface_traitee_ha);
+	let commentaire = $state(init?.commentaire ?? '');
+	let commentaireOuvert = $state(!!init?.commentaire);
 	let chargement = $state(false);
+
+	$effect(() => {
+		// Recalcul en direct de la surface tant que l'utilisateur ne l'a pas corrigée.
+		void surfaceSelection;
+		if (!surfaceModifiee) {
+			surface =
+				surfaceSelection > 0
+					? String(Math.round(surfaceSelection * 10000) / 10000).replace('.', ',')
+					: '';
+		}
+	});
 
 	const dateEffective = $derived(
 		choixDate === 'aujourdhui' ? aujourdHui : choixDate === 'hier' ? hier : dateAutre
-	);
-	const surfaceEffective = $derived(
-		surfaceModifiee ? surface : surfaceSelection > 0 ? String(Math.round(surfaceSelection * 10000) / 10000) : ''
 	);
 
 	// --- Enregistrement ----------------------------------------------------------
@@ -196,7 +265,35 @@
 		if (!dateEffective) return;
 
 		chargement = true;
-		const surfaceTotale = Number(surfaceEffective.replace(',', '.'));
+		// Surface corrigée à la main, somme des parcelles sinon ; une surface
+		// effacée revient à la somme (jamais de 0 ha sur une ligne de registre).
+		const surfaceTotale = Number(surface.replace(',', '.')) || surfaceSelection;
+
+		if (traitement) {
+			// E-35 — édition : UNE ligne, opération « modification » avec version_base ;
+			// la version remplacée part en révision (historique des modifications).
+			const parcelleId = [...selection][0];
+			const parcelle = parcelles.find((p) => p.id === parcelleId)!;
+			const modifie = await modifierTraitementLocal(db, traitement.id, {
+				parcelle_id: parcelleId,
+				produit_nom: produit.nom,
+				numero_amm: produit.amm,
+				ephy_produit_id: produit.ephyProduitId,
+				produit_local: produit.ephyProduitId ? null : { nom_saisi: produit.nom, amm_saisi: produit.amm },
+				dose_valeur: String(doseNum),
+				dose_unite: doseUnite,
+				culture: parcelle.culture,
+				statut_bio: parcelle.statut_bio,
+				date_traitement: dateEffective,
+				heure_traitement: choixDate === 'autre' ? null : heure,
+				surface_traitee_ha: String(Math.round(surfaceTotale * 10000) / 10000),
+				commentaire: commentaire.trim() || null
+			});
+			void lancerSynchronisation();
+			onEnregistre([modifie], Math.round((Date.now() - debut) / 1000));
+			return;
+		}
+
 		const lignes = [...selection].map((parcelleId) => {
 			const parcelle = parcelles.find((p) => p.id === parcelleId)!;
 			// répartition au prorata si la surface totale a été corrigée (E-11)
@@ -245,31 +342,56 @@
 				/>
 			</div>
 		</div>
+		{#if repliqueEstPerimee && dateReplique}
+			<p class="bandeau-fraicheur">
+				Votre liste de produits date du {jourMois(dateReplique.toISOString())}. Elle se mettra
+				à jour au prochain passage en zone couverte.
+			</p>
+		{/if}
 		<ul class="resultats">
-			{#each resultats as r (r.id)}
-				<li>
-					<button
-						class:retire={r.etat_autorisation === 'retire'}
-						onclick={() =>
-							choisirProduit({
-								nom: r.nom_commercial,
-								amm: r.numero_amm,
-								ephyProduitId: r.id,
-								retire: r.etat_autorisation === 'retire'
-							})}
-					>
-						<span class="nom">{r.nom_commercial}</span>
-						<span class="detail">
-							AMM {r.numero_amm}
-							{#if r.etat_autorisation === 'retire'}
-								<span class="pilule-retire">N'est plus autorisé</span>
-							{/if}
-						</span>
-					</button>
-				</li>
-			{/each}
-			{#if requete.length >= 2 && resultats.length === 0}
-				<li class="aucun">Aucun produit trouvé pour « {requete} ».</li>
+			{#if requete.trim().length < 2 && populaires.length > 0}
+				<li class="titre-section">Les plus utilisés</li>
+				{#each populaires as r (r.id)}
+					<li>
+						<button
+							onclick={() =>
+								choisirProduit({
+									nom: r.nom_commercial,
+									amm: r.numero_amm,
+									ephyProduitId: r.id
+								})}
+						>
+							<span class="nom">{r.nom_commercial}</span>
+							<span class="detail">AMM {r.numero_amm}</span>
+						</button>
+					</li>
+				{/each}
+			{:else}
+				{#each resultats as r (r.id)}
+					<li>
+						<button
+							class:retire={r.etat_autorisation === 'retire'}
+							onclick={() =>
+								choisirProduit({
+									nom: r.nom_commercial,
+									amm: r.numero_amm,
+									ephyProduitId: r.id,
+									retire: r.etat_autorisation === 'retire'
+								})}
+						>
+							<span class="nom">{r.nom_commercial}</span>
+							<span class="detail">
+								AMM {r.numero_amm}
+								{#if r.etat_autorisation === 'retire'}
+									<span class="pilule-retire">N'est plus autorisé</span>
+								{/if}
+							</span>
+						</button>
+					</li>
+				{/each}
+				{#if requete.length >= 2 && resultats.length === 0}
+					<li class="aucun">Aucun produit trouvé pour « {requete} ».</li>
+				{/if}
 			{/if}
 		</ul>
 		<div class="pied-recherche">
@@ -340,7 +462,7 @@
 					{/each}
 				</div>
 			{/if}
-			<Bouton variante="secondaire" pleineLargeur onclick={() => (rechercheOuverte = true)}>
+			<Bouton variante="secondaire" pleineLargeur onclick={ouvrirRecherche}>
 				<Search size={20} aria-hidden="true" />
 				Rechercher un {favoris.length > 0 ? 'autre ' : ''}produit
 			</Bouton>
@@ -365,7 +487,12 @@
 				</select>
 			</label>
 		</div>
-		{#if dosePreRemplie && dose}
+		{#if erreurDose && derniereDoseProduit}
+			<!-- Bouton de reprise sur l'erreur dose (E-09, texte exact du parcours) -->
+			<button type="button" class="reprise-dose" onclick={reprendreDerniereDose}>
+				Reprendre {nombreFr(derniereDoseProduit.dose)} {uniteLisible(derniereDoseProduit.unite)}
+			</button>
+		{:else if dosePreRemplie && dose}
 			<p class="note">dernière dose utilisée pour ce produit</p>
 		{/if}
 	</fieldset>
@@ -431,7 +558,8 @@
 		{/if}
 	</fieldset>
 
-	<!-- Surface traitée -->
+	<!-- Surface traitée — réellement modifiable : toute frappe fige la valeur
+	     (le recalcul automatique reprend si l'on change de parcelles). -->
 	<fieldset>
 		<legend class="visuellement-cache">Surface traitée</legend>
 		<Champ
@@ -439,8 +567,8 @@
 			label="Surface traitée"
 			inputmode="decimal"
 			unite="ha"
-			valeur={surfaceEffective}
-			onblur={() => {}}
+			bind:valeur={surface}
+			oninput={() => (surfaceModifiee = true)}
 			aide={selection.size > 0 ? 'Pré-remplie avec la surface des parcelles cochées — modifiable si traitement partiel.' : undefined}
 		/>
 	</fieldset>
@@ -470,7 +598,7 @@
 			libelleChargement="Enregistrement…"
 			desactive={!produit}
 		>
-			{libelleBouton}
+			{libelleBoutonEffectif}
 		</Bouton>
 	</div>
 </form>
@@ -769,6 +897,34 @@
 		padding: var(--esp-6) 0;
 		color: var(--encre-secondaire);
 		font-size: 15px;
+	}
+	.bandeau-fraicheur {
+		background: var(--info-fond);
+		color: var(--info-texte);
+		font-size: 13px;
+		line-height: 18px;
+		padding: var(--esp-2) var(--esp-4);
+		margin: 0 var(--esp-4) var(--esp-2);
+		border-radius: var(--rayon-s);
+	}
+	.titre-section {
+		padding: var(--esp-3) 0 var(--esp-1);
+		font-size: 13px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: var(--encre-secondaire);
+	}
+	.reprise-dose {
+		align-self: flex-start;
+		min-height: 48px;
+		padding: 0 var(--esp-4);
+		background: var(--fond-surface);
+		border: 1.5px solid var(--couleur-primaire);
+		border-radius: var(--rayon-plein);
+		color: var(--couleur-primaire);
+		font-size: 15px;
+		font-weight: 600;
 	}
 	.pied-recherche {
 		padding: var(--esp-4);

@@ -35,6 +35,48 @@ export async function nbOperationsEnAttente(db: BaseLocale): Promise<number> {
 	return db.operations.count();
 }
 
+// ---------------------------------------------------------------------------
+// Journal d'envois et échecs répétés (E-13)
+// ---------------------------------------------------------------------------
+
+export interface EntreeJournal {
+	date: string; // ISO
+	nb: number; // opérations du lot envoyé
+}
+
+const CLE_JOURNAL = 'journal_envois';
+const CLE_ECHECS = 'echecs_envoi_consecutifs';
+const JOURNAL_MAX = 30;
+
+export async function journalEnvois(db: BaseLocale): Promise<EntreeJournal[]> {
+	const brut = (await db.meta.get(CLE_JOURNAL))?.valeur;
+	if (!brut) return [];
+	try {
+		return JSON.parse(brut) as EntreeJournal[];
+	} catch {
+		return [];
+	}
+}
+
+/** Nombre d'échecs réseau consécutifs (remis à zéro au premier envoi réussi). */
+export async function nbEchecsEnvois(db: BaseLocale): Promise<number> {
+	return Number((await db.meta.get(CLE_ECHECS))?.valeur ?? 0);
+}
+
+async function noterLotEnvoye(db: BaseLocale, nb: number): Promise<void> {
+	const journal = await journalEnvois(db);
+	journal.unshift({ date: new Date().toISOString(), nb });
+	await db.meta.put({ cle: CLE_JOURNAL, valeur: JSON.stringify(journal.slice(0, JOURNAL_MAX)) });
+}
+
+async function noterEchec(db: BaseLocale): Promise<void> {
+	await db.meta.put({ cle: CLE_ECHECS, valeur: String((await nbEchecsEnvois(db)) + 1) });
+}
+
+async function noterReussite(db: BaseLocale): Promise<void> {
+	await db.meta.put({ cle: CLE_ECHECS, valeur: '0' });
+}
+
 export async function idAppareil(db: BaseLocale): Promise<string> {
 	const existant = await db.meta.get('appareil_id');
 	if (existant) return existant.valeur;
@@ -64,6 +106,11 @@ export async function synchroniser(db: BaseLocale, options: OptionsSync = {}): P
 	} catch {
 		bilan.erreurReseau = true;
 	}
+
+	// E-13 : le message « échecs répétés » se base sur ce compteur, jamais sur
+	// une impression — il ne retombe qu'après un aller-retour complet réussi.
+	if (bilan.erreurReseau) await noterEchec(db);
+	else await noterReussite(db);
 
 	return bilan;
 }
@@ -143,6 +190,8 @@ async function pousser(
 			await db.operations.delete(op.id);
 		}
 		await db.lots_en_cours.delete(lot.id);
+		// Journal E-13 : « 12 mai 12 h 03 — 4 traitements envoyés ».
+		await noterLotEnvoye(db, operations.length);
 	}
 }
 

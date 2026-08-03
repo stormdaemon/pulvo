@@ -5,6 +5,7 @@
  */
 import { ouvrirBaseLocale } from './db';
 import { synchroniser, nbOperationsEnAttente } from './sync';
+import { synchroniserRepliqueEphy } from './recherche-produit';
 
 export const etatSync = $state({
 	horsLigne: false,
@@ -80,6 +81,8 @@ export function initialiserEtatClient() {
 	window.addEventListener('online', () => {
 		etatSync.horsLigne = false;
 		void lancerSynchronisation();
+		// Retour réseau : la réplique E-Phy se rafraîchit aussi (anti-rebond 24 h).
+		void synchroniserRepliqueEphy(ouvrirBaseLocale());
 	});
 	window.addEventListener('offline', () => {
 		etatSync.horsLigne = true;

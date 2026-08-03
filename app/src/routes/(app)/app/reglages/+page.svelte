@@ -6,6 +6,7 @@
 	import BarreOnglets from '$lib/composants/BarreOnglets.svelte';
 	import { session } from '$lib/client/session.svelte';
 	import { etatSync } from '$lib/client/etat.svelte';
+	import { purgerDonneesLocales } from '$lib/client/db';
 
 	const groupes = $derived([
 		{
@@ -48,6 +49,9 @@
 
 	async function seDeconnecter() {
 		await fetch('/api/auth/deconnexion', { method: 'POST' }).catch(() => {});
+		// Le téléphone change de mains possible : IndexedDB et caches du service
+		// worker sont purgés, sinon la prochaine ouverture verrait ce registre.
+		await purgerDonneesLocales().catch(() => {});
 		await goto('/connexion');
 	}
 </script>

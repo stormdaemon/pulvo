@@ -7,13 +7,16 @@
 	import EnTeteApp from '$lib/composants/EnTeteApp.svelte';
 	import BadgeSync from '$lib/composants/BadgeSync.svelte';
 	import { ouvrirBaseLocale, type OperationLocale, type TraitementLocal, type ConflitLocal } from '$lib/client/db';
-	import { dateFr } from '$lib/client/dates';
+	import { journalEnvois, nbEchecsEnvois, type EntreeJournal } from '$lib/client/sync';
+	import { dateFr, jourMois, heureFr } from '$lib/client/dates';
 	import { etatSync, lancerSynchronisation, rafraichirCompteurs } from '$lib/client/etat.svelte';
 
 	const db = ouvrirBaseLocale();
 	let operations = $state<OperationLocale[]>([]);
 	let aVerifier = $state<TraitementLocal[]>([]);
 	let conflits = $state<ConflitLocal[]>([]);
+	let journal = $state<EntreeJournal[]>([]);
+	let echecs = $state(0);
 	let versionEphy = $state<string | null>(null);
 	let envoiEnCours = $state(false);
 
@@ -21,6 +24,8 @@
 		operations = await db.operations.orderBy('ordre').toArray();
 		aVerifier = await db.traitements.filter((t) => t._statut === 'a_verifier').toArray();
 		conflits = await db.conflits.toArray();
+		journal = await journalEnvois(db);
+		echecs = await nbEchecsEnvois(db);
 		versionEphy = (await db.meta.get('version_ephy'))?.valeur ?? null;
 	}
 
@@ -43,6 +48,11 @@
 		const action = { creation: '', modification: ' (modification)', suppression: ' (suppression)', restauration: ' (restauration)' }[op.action];
 		return `${type} ${nom}${action}`;
 	}
+
+	/** Version E-Phy affichable : une date ISO devient « 12/04/2026 ». */
+	function versionEphyLisible(version: string): string {
+		return /^\d{4}-\d{2}-\d{2}/.test(version) ? dateFr(version) : version;
+	}
 </script>
 
 <svelte:head><title>Envoi et synchronisation — Pulvo</title></svelte:head>
@@ -50,6 +60,16 @@
 <EnTeteApp titre="Envoi et synchronisation" retour="/app/reglages" />
 
 <main>
+	{#if echecs >= 3}
+		<!-- Échecs répétés (serveur injoignable alors que le réseau est là) —
+		     texte exact du parcours. -->
+		<div class="echecs-repetes" role="alert">
+			L'envoi a échoué {echecs} fois. Vos données restent en sécurité sur ce téléphone.
+			Nous réessaierons automatiquement. Si le problème dure plus de 24 h, écrivez-nous à
+			<a href="mailto:contact@pulvo.fr">contact@pulvo.fr</a>.
+		</div>
+	{/if}
+
 	<section>
 		<h2>En attente</h2>
 		{#if operations.length === 0}
@@ -98,10 +118,18 @@
 		</section>
 	{/if}
 
-	{#if conflits.length > 0}
+	{#if journal.length > 0 || conflits.length > 0}
 		<section>
 			<h2>Journal</h2>
 			<ul>
+				{#each journal.slice(0, 10) as entree (entree.date)}
+					<li>
+						<span>
+							{jourMois(entree.date)}{heureFr(entree.date) ? ` ${heureFr(entree.date)}` : ''}
+							— {entree.nb} traitement{entree.nb > 1 ? 's' : ''} envoyé{entree.nb > 1 ? 's' : ''}
+						</span>
+					</li>
+				{/each}
 				{#each conflits as c (c.id)}
 					<li>
 						<a href="/app/traitements/{c.entite_id}">
@@ -116,7 +144,7 @@
 
 	<p class="pied">
 		{versionEphy
-			? `Base de produits E-Phy mise à jour le ${versionEphy}.`
+			? `Base de produits E-Phy mise à jour le ${versionEphyLisible(versionEphy)}.`
 			: 'Base de produits E-Phy : téléchargée au premier passage en zone couverte.'}
 	</p>
 </main>
@@ -169,6 +197,18 @@
 		color: var(--succes-texte);
 		font-size: 15px;
 		font-weight: 500;
+	}
+	.echecs-repetes {
+		background: var(--attente-fond);
+		color: var(--attente-texte);
+		border-radius: var(--rayon-m);
+		padding: var(--esp-4);
+		font-size: 15px;
+		line-height: 22px;
+	}
+	.echecs-repetes a {
+		color: var(--attente-texte);
+		font-weight: 600;
 	}
 	.sous-texte {
 		font-size: 13px;

@@ -5,7 +5,7 @@
  * Toute évolution du format v1 côté serveur est interdite (immutabilité) :
  * un nouveau format = une nouvelle version, ajoutée des deux côtés.
  */
-import type { BaseLocale } from './db';
+import type { BaseLocale, TraitementLocal } from './db';
 import { uniteLisible } from './dates';
 
 const COLONNES = [
@@ -20,16 +20,32 @@ function champ(valeur: string | null | undefined): string {
 	return valeur;
 }
 
+export interface FiltresExportLocal {
+	parcelleId?: string | null;
+	produitNom?: string | null;
+}
+
+function filtrerTraitements(
+	traitements: TraitementLocal[],
+	filtres: FiltresExportLocal
+): TraitementLocal[] {
+	return traitements.filter(
+		(t) =>
+			!t.supprime_le &&
+			(!filtres.parcelleId || t.parcelle_id === filtres.parcelleId) &&
+			(!filtres.produitNom || t.produit_nom === filtres.produitNom)
+	);
+}
+
 export async function genererCsvLocal(
 	db: BaseLocale,
 	meta: { exploitationNom: string; siret: string | null },
-	filtres: { parcelleId?: string | null } = {}
+	filtres: FiltresExportLocal = {}
 ): Promise<{ contenu: string; nbTraitements: number; nbNonSynchronises: number }> {
 	const parcelles = new Map(
 		(await db.parcelles.toArray()).map((p) => [p.id, p])
 	);
-	let traitements = await db.traitements.filter((t) => !t.supprime_le).toArray();
-	if (filtres.parcelleId) traitements = traitements.filter((t) => t.parcelle_id === filtres.parcelleId);
+	const traitements = filtrerTraitements(await db.traitements.toArray(), filtres);
 	traitements.sort((a, b) =>
 		a.date_traitement === b.date_traitement
 			? (a.heure_traitement ?? '') < (b.heure_traitement ?? '') ? -1 : 1
@@ -52,6 +68,19 @@ export async function genererCsvLocal(
 		nbTraitements: traitements.length,
 		nbNonSynchronises: traitements.filter((t) => t._statut !== 'synchronise').length
 	};
+}
+
+/**
+ * Saisies du périmètre pas encore envoyées (E-16/E-17). Comptées localement
+ * dans tous les cas — en ligne comme hors ligne — pour que la carte « saisies
+ * non envoyées » de l'écran d'export soit toujours exacte pour cet appareil.
+ */
+export async function compterNonSynchronises(
+	db: BaseLocale,
+	filtres: FiltresExportLocal = {}
+): Promise<number> {
+	const traitements = filtrerTraitements(await db.traitements.toArray(), filtres);
+	return traitements.filter((t) => t._statut !== 'synchronise').length;
 }
 
 export function telechargerFichier(contenu: string | Blob, nomFichier: string, typeMime: string) {

@@ -15,7 +15,8 @@
 		erreur = $bindable(null),
 		valeur = $bindable(''),
 		unite,
-		onblur
+		onblur,
+		oninput
 	}: {
 		id?: string;
 		label: string;
@@ -29,6 +30,8 @@
 		valeur?: string;
 		unite?: string;
 		onblur?: () => void;
+		/** Appelé après chaque frappe (après la re-validation interne). */
+		oninput?: () => void;
 	} = $props();
 </script>
 
@@ -47,6 +50,7 @@
 			oninput={() => {
 				// re-validation à la frappe une fois l'erreur affichée
 				if (erreur) erreur = null;
+				oninput?.();
 			}}
 			{onblur}
 		/>

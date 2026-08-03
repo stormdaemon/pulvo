@@ -4,6 +4,7 @@
  * session serveur (90 j glissants) se revalide au premier passage réseau.
  */
 import { ouvrirBaseLocale } from './db';
+import { synchroniserRepliqueEphy } from './recherche-produit';
 
 export interface UtilisateurSession {
 	id: string;
@@ -20,6 +21,8 @@ export interface ExploitationSession {
 	role: string;
 	departement?: string | null;
 	productionPrincipale?: string | null;
+	/** Échéance de la formule courante (renouvellement ou fin), si connue. */
+	formuleExpireLe?: string | null;
 }
 
 export const session = $state<{
@@ -55,6 +58,9 @@ export async function chargerSession(fetchFn: typeof fetch = fetch): Promise<voi
 			valeur: JSON.stringify({ utilisateur: session.utilisateur, exploitation: session.exploitation })
 		});
 		session.horsLigne = false;
+		// Réplique E-Phy : chargée après connexion (et au retour réseau, cf.
+		// etat.svelte.ts) — la recherche produit est ensuite 100 % locale (E-10).
+		void synchroniserRepliqueEphy(db);
 	} catch {
 		// Hors ligne : on repart du cache local — la saisie ne dépend jamais du réseau.
 		const cache = await db.meta.get(CLE_CACHE);

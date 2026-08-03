@@ -86,6 +86,16 @@ export interface LotEnCours {
 	creeLe: string;
 }
 
+/** Usage homologué E-Phy (contrat GET /api/ephy/replique). */
+export interface EphyUsageLocal {
+	id: string;
+	libelle: string;
+	culture: string;
+	darJours: number | null;
+	doseNum: number | null;
+	doseUnite: string | null;
+}
+
 export interface EphyProduitLocal {
 	id: string;
 	numero_amm: string;
@@ -95,6 +105,8 @@ export interface EphyProduitLocal {
 	noms_alternatifs: string[];
 	etat_autorisation: 'autorise' | 'retire';
 	date_retrait?: string | null;
+	/** Non indexé : stocké pour la ligne DAR/dose homologuée (E-09). */
+	usages?: EphyUsageLocal[];
 }
 
 export interface ConflitLocal {
@@ -107,6 +119,22 @@ export interface ConflitLocal {
 	modifie_le_client?: string | null;
 	detecte_le: string;
 	consulte_le?: string | null;
+}
+
+/**
+ * Révision locale (E-35 « Historique des modifications ») : instantané de la
+ * ligne AVANT une modification faite sur cet appareil. Le serveur archive les
+ * mêmes révisions à la réception de l'opération ; cette table les rend
+ * consultables hors ligne, sans attendre un endpoint de lecture.
+ */
+export interface RevisionLocale {
+	id: string;
+	entite_type: 'parcelle' | 'traitement';
+	entite_id: string;
+	version_base: number;
+	donnees: Record<string, unknown>;
+	auteur_nom?: string | null;
+	detecte_le: string;
 }
 
 export interface MetaLocale {
@@ -122,6 +150,7 @@ export type BaseLocale = Dexie & {
 	lots_en_cours: EntityTable<LotEnCours, 'id'>;
 	ephy_produits: EntityTable<EphyProduitLocal, 'id'>;
 	conflits: EntityTable<ConflitLocal, 'id'>;
+	revisions: EntityTable<RevisionLocale, 'id'>;
 	meta: EntityTable<MetaLocale, 'cle'>;
 };
 
@@ -140,6 +169,11 @@ export function ouvrirBaseLocale(): BaseLocale {
 		conflits: 'id, entite_id, consulte_le',
 		meta: 'cle'
 	});
+	// v2 : journal local des révisions (E-35). Aucune migration de données :
+	// la table naît vide, les révisions s'y accumulent aux prochaines modifications.
+	db.version(2).stores({
+		revisions: 'id, entite_id, detecte_le'
+	});
 	base = db;
 	return db;
 }
@@ -152,6 +186,23 @@ export async function reinitialiserBaseLocale(): Promise<BaseLocale> {
 	}
 	await Dexie.delete('pulvo');
 	return ouvrirBaseLocale();
+}
+
+/**
+ * Déconnexion (E-22) : purge TOUTES les données locales de l'appareil —
+ * IndexedDB et caches du service worker. Sans ça, le prochain utilisateur du
+ * téléphone ouvrirait l'app sur le registre du précédent (session en cache).
+ */
+export async function purgerDonneesLocales(): Promise<void> {
+	if (base) {
+		base.close();
+		base = undefined;
+	}
+	await Dexie.delete('pulvo');
+	if (typeof caches !== 'undefined') {
+		const cles = await caches.keys();
+		await Promise.all(cles.map((cle) => caches.delete(cle)));
+	}
 }
 
 /** Normalisation partagée par la recherche produit (mêmes règles que le serveur). */

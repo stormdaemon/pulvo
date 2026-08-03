@@ -1,43 +1,61 @@
 <script lang="ts">
 	// Toast unique (doc 06 § 3.8) : bas d'écran, jamais pour une action obligatoire.
+	// Entrée/sortie en glissement fondu (250 ms) ; le bloc `{#key}` anime aussi
+	// le remplacement d'un toast par le suivant, sans saut ni coupure.
 	import { CheckCircle2, CircleAlert } from '@lucide/svelte';
+	import { fly } from 'svelte/transition';
+	import { quartOut } from 'svelte/easing';
 	import { toasts } from '$lib/client/etat.svelte';
+
+	const mouvementReduit =
+		typeof window !== 'undefined' &&
+		window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const dureeEntree = mouvementReduit ? 0 : 250;
+	const dureeSortie = mouvementReduit ? 0 : 180;
 </script>
 
 {#if toasts.actuel}
-	<div
-		class="toast"
-		role={toasts.actuel.type === 'erreur' ? 'alert' : 'status'}
-	>
-		{#if toasts.actuel.type === 'succes'}
-			<CheckCircle2 size={20} aria-hidden="true" />
-		{:else}
-			<CircleAlert size={20} aria-hidden="true" />
-		{/if}
-		<span>{toasts.actuel.message}</span>
-		{#if toasts.actuel.action}
-			<button
-				onclick={() => {
-					toasts.actuel?.action?.fn();
-					toasts.actuel = null;
-				}}
-			>
-				{toasts.actuel.action.libelle}
-			</button>
-		{/if}
-	</div>
+	{#key `${toasts.actuel.type}:${toasts.actuel.message}`}
+		<div
+			class="toast"
+			role={toasts.actuel.type === 'erreur' ? 'alert' : 'status'}
+			in:fly={{ y: mouvementReduit ? 0 : 16, duration: dureeEntree, easing: quartOut }}
+			out:fly={{ y: mouvementReduit ? 0 : 16, duration: dureeSortie, easing: quartOut }}
+		>
+			{#if toasts.actuel.type === 'succes'}
+				<CheckCircle2 size={20} aria-hidden="true" />
+			{:else}
+				<CircleAlert size={20} aria-hidden="true" />
+			{/if}
+			<span>{toasts.actuel.message}</span>
+			{#if toasts.actuel.action}
+				<button
+					onclick={() => {
+						toasts.actuel?.action?.fn();
+						toasts.actuel = null;
+					}}
+				>
+					{toasts.actuel.action.libelle}
+				</button>
+			{/if}
+		</div>
+	{/key}
 {/if}
 
 <style>
+	/* Centrage par marges automatiques, jamais transform : la transition fly
+	 * l'écraserait pendant l'animation. */
 	.toast {
 		position: fixed;
 		bottom: 104px;
-		left: 50%;
-		transform: translateX(-50%);
+		left: 16px;
+		right: 16px;
+		width: fit-content;
+		max-width: 100%;
+		margin-inline: auto;
 		display: flex;
 		align-items: center;
 		gap: var(--esp-2);
-		max-width: calc(100vw - 32px);
 		background: var(--fond-inverse);
 		color: #fff;
 		font-size: 15px;
@@ -51,7 +69,7 @@
 		.toast {
 			left: auto;
 			right: var(--esp-6);
-			transform: none;
+			margin-inline: 0;
 			bottom: var(--esp-6);
 		}
 	}

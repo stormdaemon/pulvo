@@ -1,0 +1,132 @@
+/*
+ * Utilitaires d'animation Pulvo — doc 06 § 2.7 (transitions 150–200 ms,
+ * ease-out, aucune animation décorative). Importé par le gabarit applicatif
+ * (routes/(app)/app/+layout.svelte). Les couleurs viennent toujours des jetons
+ * (tokens.css) ; `prefers-reduced-motion` est neutralisé globalement par
+ * base.css, ces classes n'ont donc rien à gérer de leur côté.
+ */
+
+/* --- Apparition en fondu montant, pour les lignes et cartes de liste --- */
+@keyframes apparition {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+/*
+ * À poser sur un conteneur de liste (ou ses éléments) pour une apparition
+ * douce au montage. 200 ms ease-out, sans délai.
+ */
+.apparition {
+	animation: apparition 200ms ease-out both;
+}
+
+/* --- Balayage lumineux des blocs de chargement (squelettes) --- */
+@keyframes shimmer {
+	from {
+		background-position: 200% 0;
+	}
+	to {
+		background-position: -200% 0;
+	}
+}
+
+/*
+ * Survol des lignes de liste cliquables (registre, parcelles…) : teinte
+ * primaire au survol, souris/trackpad uniquement — sur tactile le :hover
+ * « collant » griserait la ligne après le tap. 150 ms ease-out (§ 2.7).
+ */
+@media (hover: hover) and (pointer: fine) {
+	.liste-hover {
+		transition: background-color 150ms ease-out;
+	}
+	.liste-hover:hover {
+		background: var(--couleur-primaire-teinte);
+	}
+}
+
+/*
+ * --- Animations de guidage de l'onboarding (E-04 → E-07) -------------------
+ * Keyframes partagés par les composants de lib/composants/onboarding/ :
+ * motion design maison, CSS/SVG uniquement, au service de la compréhension.
+ * `prefers-reduced-motion` reste neutralisé globalement par base.css.
+ */
+
+/*
+ * Tracé de trait SVG (goutte-feuille d'accueil, parcelle E-05, check E-07).
+ * Requiert `pathLength="1"` sur le chemin et `stroke-dasharray: 1` côté
+ * composant : la longueur du trait est ainsi normalisée, quelle que soit
+ * la géométrie.
+ */
+@keyframes trace-trait {
+	from {
+		stroke-dashoffset: 1;
+	}
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+/* Pulsation douce des repères (pins de parcelles E-04, pin de parcelle E-05). */
+@keyframes pulsation-douce {
+	0%,
+	100% {
+		transform: scale(1);
+	}
+	50% {
+		transform: scale(1.1);
+	}
+}
+
+/* Halo qui s'étend puis disparaît (cascade des pins E-04). */
+@keyframes halo {
+	from {
+		transform: scale(0.55);
+		opacity: 0.5;
+	}
+	to {
+		transform: scale(1.9);
+		opacity: 0;
+	}
+}
+
+/* Rotation continue (aiguille de l'anneau-chrono E-06). */
+@keyframes rotation-continue {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/*
+ * Particules de célébration E-07 (feuilles/gouttes sobres) : montée en
+ * s'écartant, rotation légère, fondu sortant. La trajectoire est pilotée
+ * par les propriétés personnalisées --x / --rot posées sur chaque particule.
+ */
+@keyframes flottement-particule {
+	from {
+		transform: translate(0, 0) rotate(0deg);
+		opacity: 0;
+	}
+	15% {
+		opacity: 0.85;
+	}
+	to {
+		transform: translate(var(--x, 0px), -52px) rotate(var(--rot, 24deg));
+		opacity: 0;
+	}
+}
+
+/* Apparition en fondu simple (remplissages SVG après leur tracé). */
+@keyframes apparition-fondu {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}

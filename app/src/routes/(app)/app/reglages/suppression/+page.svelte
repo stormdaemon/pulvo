@@ -9,16 +9,23 @@
 
 	let ecran = $state<1 | 2 | 3>(1);
 	let confirmationTexte = $state('');
+	let motDePasse = $state('');
 	let erreur = $state<string | null>(null);
 	let chargement = $state(false);
 
 	const texteValide = $derived(confirmationTexte.trim().toUpperCase() === 'SUPPRIMER');
+	// Confirmation forte (E-26 écran 2) : le mot « SUPPRIMER » ET le mot de passe.
+	const formulaireValide = $derived(texteValide && motDePasse.length > 0);
 
 	async function demander() {
 		erreur = null;
 		chargement = true;
 		try {
-			const reponse = await fetch('/api/compte/suppression/demander', { method: 'POST' });
+			const reponse = await fetch('/api/compte/suppression/demander', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ motDePasse })
+			});
 			if (!reponse.ok) {
 				erreur = (await reponse.json()).message;
 				return;
@@ -70,18 +77,31 @@
 		{/if}
 		{#if erreur}<p class="erreur-globale" role="alert">{erreur}</p>{/if}
 		<Champ id="confirmation" label="Tapez SUPPRIMER pour confirmer" bind:valeur={confirmationTexte} />
+		<Champ
+			id="mot-de-passe"
+			label="Votre mot de passe"
+			type="password"
+			autocomplete="current-password"
+			aide="La suppression est définitive : on vérifie que c'est bien vous."
+			bind:valeur={motDePasse}
+		/>
 		<Bouton
 			variante="destructif"
 			pleineLargeur
 			{chargement}
 			libelleChargement="Envoi…"
-			desactive={!texteValide || etatSync.horsLigne}
+			desactive={!formulaireValide || etatSync.horsLigne}
 			onclick={demander}
 		>
 			Supprimer mon compte
 		</Bouton>
-		{#if !texteValide}
-			<p class="raison">Tapez SUPPRIMER dans le champ ci-dessus pour activer le bouton.</p>
+		{#if !formulaireValide}
+			<p class="raison">
+				{#if !texteValide}Tapez SUPPRIMER dans le champ ci-dessus{/if}
+				{#if !texteValide && !motDePasse} et {/if}
+				{#if !motDePasse}saisissez votre mot de passe{/if}
+				pour activer le bouton.
+			</p>
 		{/if}
 	{:else}
 		<h2>Un e-mail de confirmation vient de vous être envoyé</h2>

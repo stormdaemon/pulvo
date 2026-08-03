@@ -1,13 +1,18 @@
 <script lang="ts">
 	// E-16/E-17 — Export du registre : période, formats, génération, téléchargement.
 	// En ligne : PDF + CSV serveur (tracés). Hors ligne : CSV généré localement.
+	// En venant de E-15, les filtres actifs (?parcelle=, ?produit=) s'appliquent
+	// à l'export — la carte « sélection filtrée » les rappelle.
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { Check, CheckCircle2, Share2 } from '@lucide/svelte';
+	import { goto } from '$app/navigation';
+	import { Check, CheckCircle2, Share2, X } from '@lucide/svelte';
 	import Bouton from '$lib/composants/Bouton.svelte';
 	import Champ from '$lib/composants/Champ.svelte';
 	import EnTeteApp from '$lib/composants/EnTeteApp.svelte';
 	import { ouvrirBaseLocale } from '$lib/client/db';
-	import { genererCsvLocal, telechargerFichier } from '$lib/client/export-local';
+	import { genererCsvLocal, compterNonSynchronises, telechargerFichier, type FiltresExportLocal } from '$lib/client/export-local';
+	import { campagneDe } from '$lib/client/campagnes';
 	import { session, rafraichirExploitation } from '$lib/client/session.svelte';
 	import { etatSync } from '$lib/client/etat.svelte';
 
@@ -21,16 +26,35 @@
 	let siret = $state('');
 	let resultat = $state<{ nb: number; nonSync: number; fichiers: { nom: string; blob: Blob; mime: string }[] } | null>(null);
 
+	// Filtres actifs transmis par E-15 (?parcelle=, ?produit=).
+	let filtreParcelle = $state<string | null>(null);
+	let filtreProduit = $state<string | null>(null);
+	let nomParcelleFiltre = $state<string | null>(null);
+
+	onMount(async () => {
+		filtreParcelle = page.url.searchParams.get('parcelle');
+		filtreProduit = page.url.searchParams.get('produit');
+		if (filtreParcelle) {
+			const parcelle = await ouvrirBaseLocale().parcelles.get(filtreParcelle);
+			nomParcelleFiltre = parcelle?.nom ?? null;
+		}
+	});
+
+	const filtresActifs = $derived<FiltresExportLocal>({
+		parcelleId: filtreParcelle,
+		produitNom: filtreProduit
+	});
+
 	const bornes = $derived.by((): { debut?: string; fin?: string } => {
 		const annee = new Date().getFullYear();
 		// campagne courante : 1er sept → 31 août (doc 04 § 2.1)
-		const debutCampagne = new Date() >= new Date(`${annee}-09-01`) ? `${annee}-09-01` : `${annee - 1}-09-01`;
+		const courante = campagneDe();
 		switch (periode) {
 			case 'campagne':
-				return { debut: debutCampagne };
+				return { debut: courante.debut };
 			case 'precedente': {
-				const d = new Date(debutCampagne);
-				return { debut: `${d.getFullYear() - 1}-09-01`, fin: `${d.getFullYear()}-08-31` };
+				const precedente = campagneDe(new Date(courante.id - 1, 9, 1));
+				return { debut: precedente.debut, fin: precedente.fin };
 			}
 			case 'annee':
 				return { debut: `${annee}-01-01` };
@@ -63,16 +87,21 @@
 		try {
 			const fichiers: { nom: string; blob: Blob; mime: string }[] = [];
 			let nb = 0;
-			let nonSync = 0;
+			// « Saisies non envoyées » : comptées localement, en ligne comme hors
+			// ligne — la carte de l'écran de succès reste exacte pour cet appareil.
+			const nonSync = await compterNonSynchronises(ouvrirBaseLocale(), filtresActifs);
 
 			if (etatSync.horsLigne) {
 				// Génération locale (E-17 hors ligne) — CSV conforme v1.
-				const local = await genererCsvLocal(ouvrirBaseLocale(), {
-					exploitationNom: session.exploitation.nom,
-					siret: session.exploitation.siret
-				});
+				const local = await genererCsvLocal(
+					ouvrirBaseLocale(),
+					{
+						exploitationNom: session.exploitation.nom,
+						siret: session.exploitation.siret
+					},
+					filtresActifs
+				);
 				nb = local.nbTraitements;
-				nonSync = local.nbNonSynchronises;
 				fichiers.push({
 					nom: 'pulvo-registre-registre-csv-v1.csv',
 					blob: new Blob([local.contenu], { type: 'text/csv; charset=utf-8' }),
@@ -92,7 +121,11 @@
 							formatCode: format.code,
 							formatVersion: 1,
 							periodeDebut: bornes.debut,
-							periodeFin: bornes.fin
+							periodeFin: bornes.fin,
+							// Filtres E-15 actifs : la demande serveur les porte aussi.
+							...(filtreParcelle || filtreProduit
+								? { filtres: { parcelleId: filtreParcelle, produitNom: filtreProduit } }
+								: {})
 						})
 					});
 					if (!reponse.ok) {
@@ -198,6 +231,22 @@
 			</div>
 		{:else if erreur}
 			<p class="erreur-globale" role="alert">{erreur.message}</p>
+		{/if}
+
+		{#if filtreParcelle || filtreProduit}
+			<!-- E-16 — « Ma sélection filtrée » : les filtres E-15 actifs s'appliquent. -->
+			<div class="carte-filtres">
+				<p class="titre-filtres">Export filtré</p>
+				<p class="detail-filtres">
+					{#if nomParcelleFiltre}Parcelle « {nomParcelleFiltre} »{/if}
+					{#if nomParcelleFiltre && filtreProduit} · {/if}
+					{#if filtreProduit}Produit « {filtreProduit} »{/if}
+				</p>
+				<button class="effacer-filtres" onclick={() => { filtreParcelle = null; filtreProduit = null; nomParcelleFiltre = null; goto('/app/export'); }}>
+					<X size={16} aria-hidden="true" />
+					Tout le registre
+				</button>
+			</div>
 		{/if}
 
 		<fieldset>
@@ -369,6 +418,36 @@
 		background: var(--attente-fond);
 		border-radius: var(--rayon-m);
 		padding: var(--esp-3) var(--esp-4);
+	}
+	.carte-filtres {
+		background: var(--couleur-primaire-teinte);
+		border: 1.5px solid var(--couleur-primaire);
+		border-radius: var(--rayon-m);
+		padding: var(--esp-3) var(--esp-4);
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
+	}
+	.titre-filtres {
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.detail-filtres {
+		font-size: 15px;
+		color: var(--encre-secondaire);
+	}
+	.effacer-filtres {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--esp-1);
+		align-self: flex-start;
+		background: none;
+		border: none;
+		color: var(--couleur-primaire);
+		font-size: 15px;
+		font-weight: 600;
+		min-height: 48px;
+		padding: 0;
 	}
 	.encart-bloquant {
 		background: var(--attente-fond);
