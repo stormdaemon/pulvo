@@ -1,10 +1,31 @@
 <script lang="ts">
-	// E-01 — Landing (doc 06 § 5.1). Un seul message par section, le bouton
-	// primaire répété 3 fois avec le même libellé, aucun carrousel.
-	import { WifiOff, FileText, Download, ChevronDown, Check } from '@lucide/svelte';
-	import Bouton from '$lib/composants/Bouton.svelte';
+	// E-01 — Landing premium (doc 06 § 5.1), portage de la landing statique
+	// validée (pulvo-landing/). Styles dans $lib/styles/landing.css (scopés
+	// sous .landing). Interactions portées de script.js dans onMount, sans
+	// aucune dépendance : révélations IntersectionObserver, compteurs,
+	// compte à rebours 2027, parallaxe, tilt 3D et boutons magnétiques
+	// (pointer:fine uniquement), fermeture animée de la FAQ, ancres douces.
+	import { onMount } from 'svelte';
+	import {
+		ShieldCheck,
+		ArrowRight,
+		Timer,
+		WifiOff,
+		FileCheck,
+		FileText,
+		Download,
+		ChevronDown
+	} from '@lucide/svelte';
 	import Seo from '$lib/composants/publics/Seo.svelte';
+	import VideoDemo from '$lib/composants/publics/VideoDemo.svelte';
+	import '$lib/styles/landing.css';
 
+	// Préchargement de la graisse 900 du titre héros (importée dans
+	// +layout.svelte) : le titre est le texte du LCP, on évite le FOUT.
+	import archivo900 from '@fontsource/archivo/files/archivo-latin-900-normal.woff2?url';
+
+	// Les 4 questions du parcours E-01 — le visible et le JSON-LD FAQPage
+	// sont générés depuis la même source pour rester cohérents (doc 02 § 7).
 	const faq = [
 		{
 			question: 'Et s’il n’y a pas de réseau dans mes vignes ?',
@@ -28,17 +49,26 @@
 		}
 	];
 
-	let faqOuverte = $state<number | null>(null);
-
-	const schemaFaq = {
-		'@context': 'https://schema.org',
-		'@type': 'FAQPage',
-		mainEntity: faq.map((q) => ({
-			'@type': 'Question',
-			name: q.question,
-			acceptedAnswer: { '@type': 'Answer', text: q.reponse }
-		}))
-	};
+	// Galerie défilante : chaque rangée est rendue deux fois (la seconde
+	// copie est aria-hidden) pour une boucle translateX(-50 %) sans couture.
+	const galerieHaut = [
+		{ src: '/images/hero-landing.webp', alt: "Saisie d'un traitement en cabine de tracteur" },
+		{ src: '/images/blog-13-salarie-registre.webp', alt: "Un salarié montre l'application à son employeur" },
+		{ src: '/images/pilier-viticulture.webp', alt: 'Rangs de vigne en Charente' },
+		{ src: '/images/blog-10-cec-cognac.webp', alt: 'Vignoble de Cognac' },
+		{ src: '/images/blog-04-exemple-registre-vigne.webp', alt: 'Registre de traitement sur vigne' },
+		{ src: '/images/pilier-controle-sanctions.webp', alt: 'Contrôle phytosanitaire' },
+		{ src: '/images/blog-18-eta-prestataire.webp', alt: 'Prestataire de travaux agricoles' }
+	];
+	const galerieBas = [
+		{ src: '/images/blog-06-application-hors-ligne.webp', alt: 'Application utilisée sans réseau dans les vignes' },
+		{ src: '/images/pilier-obligation-2027.webp', alt: 'Brume matinale sur le vignoble' },
+		{ src: '/images/blog-08-controle-pac.webp', alt: 'Visite de contrôle dans une parcelle' },
+		{ src: '/images/blog-15-calcul-ift.webp', alt: "Calcul de l'IFT" },
+		{ src: '/images/blog-17-registre-bio.webp', alt: 'Registre en agriculture biologique' },
+		{ src: '/images/pilier-modele-excel.webp', alt: 'Modèle de registre sous Excel' },
+		{ src: '/images/pilier-logiciel-comparatif.webp', alt: 'Comparatif des logiciels de registre' }
+	];
 
 	const schemaOrganisation = {
 		'@context': 'https://schema.org',
@@ -53,12 +83,249 @@
 			{ '@type': 'Offer', price: '139', priceCurrency: 'EUR', name: 'Standard — annuel' }
 		]
 	};
+
+	const schemaFaq = {
+		'@context': 'https://schema.org',
+		'@type': 'FAQPage',
+		mainEntity: faq.map((q) => ({
+			'@type': 'Question',
+			name: q.question,
+			acceptedAnswer: { '@type': 'Answer', text: q.reponse }
+		}))
+	};
+
+	// VideoObject (doc 02 § 7) — le fichier mp4 sera produit plus tard ;
+	// le balisage est déjà en place avec les URL finales. La transcription
+	// (reprise de la piste VTT) rend le contenu lisible par Google et les LLM.
+	const transcriptionVideo =
+		'Votre registre, toujours dans la poche. Un traitement saisi en 30 secondes : ' +
+		'produit, dose, parcelles, tout est pré-rempli. Même sans réseau, tout est ' +
+		'enregistré sur le téléphone — et quand le réseau revient, l’envoi repart ' +
+		'tout seul. Le jour du contrôle, filtrez en deux gestes. Le registre conforme, ' +
+		'exporté en un clic.';
+	const schemaVideo = {
+		'@context': 'https://schema.org',
+		'@type': 'VideoObject',
+		name: 'Pulvo — démonstration du registre en 1 minute',
+		description:
+			'Découvrez Pulvo en 1 minute : créez une parcelle, saisissez un traitement en 30 secondes même sans réseau, et exportez votre registre conforme au règlement (UE) 2023/564.',
+		thumbnailUrl: 'https://pulvo.fr/images/hero-landing.webp',
+		contentUrl: 'https://pulvo.fr/videos/pulvo-demo.mp4',
+		uploadDate: '2026-08-02',
+		duration: 'PT57S',
+		transcript: transcriptionVideo
+	};
+
+	let racine: HTMLElement;
+
+	onMount(() => {
+		const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const pointeurFin = window.matchMedia('(pointer: fine)').matches;
+
+		// Équivalent du « body.pret » de la landing statique (sans préloader) :
+		// déclenche la montée ligne à ligne du titre et le tracé du soulignement.
+		const pret = requestAnimationFrame(() => racine.classList.add('pret'));
+
+		/* ── Révélations au scroll ─────────────────────────────── */
+		const observateurReveils = new IntersectionObserver(
+			(entrees) => {
+				for (const entree of entrees) {
+					if (!entree.isIntersecting) continue;
+					const el = entree.target as HTMLElement;
+					const delai = el.getAttribute('data-delay');
+					if (delai) el.style.transitionDelay = `${delai}ms`;
+					el.classList.add('visible');
+					observateurReveils.unobserve(el);
+				}
+			},
+			{ threshold: 0.15, rootMargin: '0px 0px -6% 0px' }
+		);
+		racine.querySelectorAll('[data-reveal]').forEach((el) => observateurReveils.observe(el));
+
+		/* ── Compteurs animés ──────────────────────────────────── */
+		function animerCompteur(el: HTMLElement) {
+			const cible = parseInt(el.getAttribute('data-cible') ?? '0', 10);
+			if (reduit) {
+				el.textContent = String(cible);
+				return;
+			}
+			const duree = 1600;
+			const debut = performance.now();
+			const etape = (maintenant: number) => {
+				const t = Math.min((maintenant - debut) / duree, 1);
+				const easing = 1 - Math.pow(1 - t, 3);
+				el.textContent = String(Math.round(cible * easing));
+				if (t < 1) requestAnimationFrame(etape);
+			};
+			requestAnimationFrame(etape);
+		}
+		const observateurCompteurs = new IntersectionObserver(
+			(entrees) => {
+				for (const entree of entrees) {
+					if (!entree.isIntersecting) continue;
+					animerCompteur(entree.target as HTMLElement);
+					observateurCompteurs.unobserve(entree.target);
+				}
+			},
+			{ threshold: 0.6 }
+		);
+		racine.querySelectorAll('.compteur').forEach((el) => observateurCompteurs.observe(el));
+
+		/* ── Compte à rebours vers le 1er janvier 2027 ─────────── */
+		const cible2027 = new Date('2027-01-01T00:00:00+01:00').getTime();
+		const cases = {
+			jours: racine.querySelector<HTMLElement>('#car-jours'),
+			heures: racine.querySelector<HTMLElement>('#car-heures'),
+			minutes: racine.querySelector<HTMLElement>('#car-minutes'),
+			secondes: racine.querySelector<HTMLElement>('#car-secondes')
+		};
+		function poserValeur(el: HTMLElement | null, texte: string) {
+			if (!el || el.textContent === texte) return;
+			el.textContent = texte;
+			if (!reduit) {
+				el.classList.remove('tic');
+				void el.offsetWidth; // reflow : relance l'animation
+				el.classList.add('tic');
+			}
+		}
+		function majCompteARebours() {
+			const reste = cible2027 - Date.now();
+			if (reste <= 0) {
+				// Bascule post-échéance : le chrono disparaît, le message devient
+				// « il est encore temps » (la deuxième vague, janvier-mars 2027).
+				clearInterval(minuteur);
+				const chrono = racine.querySelector<HTMLElement>('#compte-a-rebours');
+				const apres = racine.querySelector<HTMLElement>('#echeance-apres');
+				const titre = racine.querySelector<HTMLElement>('#echeance-titre');
+				const texte = racine.querySelector<HTMLElement>('#echeance-texte');
+				if (chrono) chrono.hidden = true;
+				if (apres) apres.hidden = false;
+				if (titre) titre.innerHTML = 'Depuis le 1<sup>er</sup> janvier 2027,<br />le cahier papier ne suffit plus.';
+				if (texte)
+					texte.textContent =
+						'Le registre des traitements doit désormais être tenu au format électronique lisible par machine. En cas de contrôle, c\'est le premier document demandé.';
+				return;
+			}
+			poserValeur(cases.jours, String(Math.floor(reste / 86400000)));
+			poserValeur(cases.heures, String(Math.floor((reste % 86400000) / 3600000)).padStart(2, '0'));
+			poserValeur(cases.minutes, String(Math.floor((reste % 3600000) / 60000)).padStart(2, '0'));
+			poserValeur(cases.secondes, String(Math.floor((reste % 60000) / 1000)).padStart(2, '0'));
+		}
+		majCompteARebours();
+		const minuteur = setInterval(majCompteARebours, 1000);
+
+		/* ── Parallaxe (photos d'étapes et fonds de sections) ──── */
+		const imgsParallax = racine.querySelectorAll<HTMLImageElement>('[data-parallax-img] img');
+		const fondsParallax = racine.querySelectorAll<HTMLElement>('[data-parallax-fond]');
+		function majParallax() {
+			if (reduit) return;
+			const vh = window.innerHeight;
+			imgsParallax.forEach((img) => {
+				const r = (img.parentElement as HTMLElement).getBoundingClientRect();
+				if (r.bottom < -80 || r.top > vh + 80) return;
+				const p = (r.top + r.height / 2 - vh / 2) / (vh / 2); // -1 … 1
+				img.style.transform = `scale(1.14) translateY(${(p * -4).toFixed(2)}%)`;
+			});
+			fondsParallax.forEach((fond) => {
+				const r = (fond.parentElement as HTMLElement).getBoundingClientRect();
+				if (r.bottom < -80 || r.top > vh + 80) return;
+				fond.style.transform = `translateY(${(r.top * -0.12).toFixed(1)}px)`;
+			});
+		}
+		let tick = false;
+		function surScroll() {
+			if (tick) return;
+			tick = true;
+			requestAnimationFrame(() => {
+				majParallax();
+				tick = false;
+			});
+		}
+		window.addEventListener('scroll', surScroll, { passive: true });
+		majParallax();
+
+		/* ── Tilt 3D et boutons magnétiques (pointeur fin) ─────── */
+		if (pointeurFin && !reduit) {
+			racine.querySelectorAll<HTMLElement>('.tilt').forEach((carte) => {
+				let raf: number | null = null;
+				carte.addEventListener('mousemove', (e) => {
+					if (raf !== null) return;
+					raf = requestAnimationFrame(() => {
+						const r = carte.getBoundingClientRect();
+						const x = (e.clientX - r.left) / r.width - 0.5;
+						const y = (e.clientY - r.top) / r.height - 0.5;
+						carte.style.transition =
+							'transform 0.12s ease-out, box-shadow 0.5s cubic-bezier(0.16,1,0.3,1)';
+						carte.style.transform = `perspective(900px) rotateX(${(-y * 7).toFixed(2)}deg) rotateY(${(x * 7).toFixed(2)}deg) translateY(-4px)`;
+						raf = null;
+					});
+				});
+				carte.addEventListener('mouseleave', () => {
+					carte.style.transition =
+						'transform 0.7s cubic-bezier(0.16,1,0.3,1), box-shadow 0.5s cubic-bezier(0.16,1,0.3,1)';
+					carte.style.transform = '';
+				});
+			});
+			racine.querySelectorAll<HTMLElement>('.magnetic').forEach((btn) => {
+				btn.addEventListener('mousemove', (e) => {
+					const r = btn.getBoundingClientRect();
+					const x = e.clientX - r.left - r.width / 2;
+					const y = e.clientY - r.top - r.height / 2;
+					btn.style.transition = 'transform 0.15s ease-out';
+					btn.style.transform = `translate(${(x * 0.18).toFixed(1)}px, ${(y * 0.28).toFixed(1)}px)`;
+				});
+				btn.addEventListener('mouseleave', () => {
+					btn.style.transition = 'transform 0.6s cubic-bezier(0.16,1,0.3,1)';
+					btn.style.transform = '';
+				});
+			});
+		}
+
+		/* ── FAQ : fermeture animée (l'ouverture est gérée par le CSS) ── */
+		racine.querySelectorAll<HTMLElement>('.faq-item summary').forEach((summary) => {
+			summary.addEventListener('click', (e) => {
+				const item = summary.parentElement as HTMLDetailsElement;
+				if (!item.open) return;
+				e.preventDefault();
+				const reponse = item.querySelector<HTMLElement>('.faq-reponse');
+				const paragraphe = reponse?.querySelector<HTMLElement>('p');
+				if (!reponse || !paragraphe) return;
+				reponse.style.gridTemplateRows = '0fr';
+				paragraphe.style.padding = '0 26px';
+				setTimeout(() => {
+					item.open = false;
+					reponse.style.gridTemplateRows = '';
+					paragraphe.style.padding = '';
+				}, reduit ? 0 : 420);
+			});
+		});
+
+		/* ── Défilement doux des ancres internes ───────────────── */
+		racine.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((lien) => {
+			lien.addEventListener('click', (e) => {
+				const id = lien.getAttribute('href');
+				if (!id || id === '#') return;
+				const cible = racine.querySelector(id);
+				if (!cible) return;
+				e.preventDefault();
+				cible.scrollIntoView({ behavior: reduit ? 'auto' : 'smooth' });
+			});
+		});
+
+		return () => {
+			cancelAnimationFrame(pret);
+			observateurReveils.disconnect();
+			observateurCompteurs.disconnect();
+			clearInterval(minuteur);
+			window.removeEventListener('scroll', surScroll);
+		};
+	});
 </script>
 
 <Seo
 	titre="Pulvo — Registre phytosanitaire simple, conforme 2027"
 	description="Le registre phyto le plus simple de France. Saisie en 30 secondes depuis le tracteur, même sans réseau. Export conforme en 1 clic. Gratuit jusqu'à 3 parcelles."
-	schema={[schemaOrganisation, schemaFaq]}
+	schema={[schemaOrganisation, schemaFaq, schemaVideo]}
 />
 
 <svelte:head>
@@ -69,432 +336,572 @@
 		as="image"
 		href="/images/hero-landing.webp"
 		imagesrcset="/images/hero-landing-750.webp 750w, /images/hero-landing-1100.webp 1100w, /images/hero-landing.webp 1600w"
-		imagesizes="(max-width: 1023px) 100vw, 42vw"
+		imagesizes="100vw"
 		fetchpriority="high"
 	/>
+	<link rel="preload" href={archivo900} as="font" type="font/woff2" crossorigin="anonymous" />
 </svelte:head>
 
-<!-- 2. Héros -->
-<section class="heros">
-	<div class="heros-contenu">
-		<div class="heros-texte">
-			<h1>Le registre phyto le plus <span class="souligne">simple</span> de France.</h1>
-			<p class="intro">
+<div class="landing" bind:this={racine}>
+	<!-- ═══════════ HÉROS ═══════════ -->
+	<section class="hero" id="hero">
+		<div class="hero-fond" data-parallax-fond>
+			<img
+				src="/images/hero-landing.webp"
+				srcset="/images/hero-landing-750.webp 750w, /images/hero-landing-1100.webp 1100w, /images/hero-landing.webp 1600w"
+				sizes="100vw"
+				alt=""
+				class="hero-img"
+				width="1600"
+				height="900"
+				fetchpriority="high"
+			/>
+			<div class="hero-voile"></div>
+		</div>
+
+		<div class="hero-contenu">
+			<p class="hero-badge" data-reveal>
+				<ShieldCheck size={17} aria-hidden="true" />
+				Conforme au règlement (UE) 2023/564
+			</p>
+
+			<h1 class="hero-titre" aria-label="Le registre phyto le plus simple de France.">
+				<span class="ligne"><span>Le registre phyto</span></span>
+				<span class="ligne"
+					><span
+						>le plus
+						<span class="mot-simple"
+							>simple<svg class="soulignement" viewBox="0 0 220 24" fill="none" aria-hidden="true"
+								><path
+									d="M4 16 C 60 8, 160 8, 216 14"
+									stroke="currentColor"
+									stroke-width="7"
+									stroke-linecap="round"
+								/></svg
+							></span
+						>
+					</span></span
+				>
+				<span class="ligne"><span>de France.</span></span>
+			</h1>
+
+			<p class="hero-intro" data-reveal data-delay="350">
 				Saisissez votre traitement en 30 secondes depuis le tracteur, exportez votre registre
 				conforme en un clic. Obligatoire au 1<sup>er</sup> janvier 2027 — prêt en 5 minutes.
 			</p>
-			<div class="heros-cta">
-				<Bouton href="/inscription" pleineLargeur>Essayer gratuitement — sans carte bancaire</Bouton>
-				<p class="mention">Gratuit jusqu'à 3 parcelles, export conforme inclus.</p>
+
+			<div class="hero-cta" data-reveal data-delay="500">
+				<a href="/inscription" class="btn btn-primaire btn-grand magnetic">
+					<span>Essayer gratuitement — sans carte bancaire</span>
+					<ArrowRight size={20} aria-hidden="true" />
+				</a>
+				<a href="#fonctionnalites" class="btn btn-fantome btn-grand magnetic"
+					><span>Découvrir Pulvo</span></a
+				>
+			</div>
+			<p class="hero-mention" data-reveal data-delay="620">
+				Gratuit jusqu'à 3 parcelles · Export conforme inclus
+			</p>
+		</div>
+
+		<!-- Cartes flottantes -->
+		<div class="hero-flottants" aria-hidden="true">
+			<div class="chip chip-1" data-reveal data-delay="800">
+				<Timer size={30} aria-hidden="true" />
+				<div><strong>30 s</strong><span>chrono par saisie</span></div>
+			</div>
+			<div class="chip chip-2" data-reveal data-delay="950">
+				<WifiOff size={30} aria-hidden="true" />
+				<div><strong>100 %</strong><span>hors ligne</span></div>
+			</div>
+			<div class="chip chip-3" data-reveal data-delay="1100">
+				<FileCheck size={30} aria-hidden="true" />
+				<div><strong>1 clic</strong><span>export conforme</span></div>
 			</div>
 		</div>
-		<img
-			class="heros-image"
-			src="/images/hero-landing.webp"
-			srcset="/images/hero-landing-750.webp 750w, /images/hero-landing-1100.webp 1100w, /images/hero-landing.webp 1600w"
-			sizes="(max-width: 1023px) 100vw, 42vw"
-			alt="Un viticulteur enregistre un traitement sur son téléphone, dans les vignes"
-			width="720"
-			height="480"
-			fetchpriority="high"
-		/>
-	</div>
-</section>
 
-<!-- 4. Réassurance -->
-<section class="reassurance">
-	<div class="cartes">
-		<article class="carte">
-			<WifiOff size={32} aria-hidden="true" />
-			<h2>Fonctionne sans réseau</h2>
-			<p>Vos saisies sont enregistrées sur votre téléphone et envoyées automatiquement.</p>
-		</article>
-		<article class="carte">
-			<FileText size={32} aria-hidden="true" />
-			<h2>Export conforme inclus, même en gratuit</h2>
-			<p>Le registre exigé par l'administration, en un clic — jamais pris en otage.</p>
-		</article>
-		<article class="carte">
-			<Download size={32} aria-hidden="true" />
-			<h2>Vos données vous appartiennent</h2>
-			<p>Export complet à tout moment, dans un format ouvert et documenté.</p>
-		</article>
-	</div>
-</section>
+		<a href="#defilement" class="hero-scroll" aria-label="Faire défiler">
+			<span class="hero-scroll-piste"><span class="hero-scroll-point"></span></span>
+		</a>
+	</section>
 
-<!-- 5. Bloc réglementaire -->
-<section class="reglementaire">
-	<div class="bloc">
-		<p>
-			<strong>Le règlement (UE) 2023/564 impose le registre électronique au 1<sup>er</sup> janvier
-			2027.</strong>
-			Le cahier papier ne suffira plus.
-		</p>
-		<a href="/registre-phytosanitaire-obligatoire-2027">Comprendre l'obligation 2027 →</a>
-	</div>
-</section>
-
-<!-- 6. Comment ça marche -->
-<section class="etapes">
-	<h2 class="titre-section">Comment ça marche</h2>
-	<ol>
-		<li>
-			<span class="numero" aria-hidden="true">1</span>
-			<h3>Créez vos parcelles</h3>
-			<p>Un nom, une surface, une culture. Pas de carte, pas de dessin, pas de PACAGE.</p>
-		</li>
-		<li>
-			<span class="numero" aria-hidden="true">2</span>
-			<h3>Saisissez en 30 secondes</h3>
-			<p>Produit, dose, parcelles : trois gestes depuis la cabine, avec ou sans réseau.</p>
-		</li>
-		<li>
-			<span class="numero" aria-hidden="true">3</span>
-			<h3>Exportez le jour du contrôle</h3>
-			<p>Votre registre conforme à l'arrêté du 24/12/2025, en PDF ou CSV, en un clic.</p>
-		</li>
-	</ol>
-</section>
-
-<!-- 7. Prix -->
-<section class="prix">
-	<h2 class="titre-section">Un seul prix. Tout compris.</h2>
-	<div class="cartes-prix">
-		<article class="carte-prix">
-			<h3>Gratuit</h3>
-			<p class="montant">0 €</p>
-			<ul>
-				<li><Check size={20} aria-hidden="true" />3 parcelles</li>
-				<li><Check size={20} aria-hidden="true" />Traitements illimités</li>
-				<li><Check size={20} aria-hidden="true" /><strong>Export conforme inclus</strong></li>
-				<li><Check size={20} aria-hidden="true" />Export intégral des données</li>
-			</ul>
-			<Bouton variante="secondaire" href="/inscription" pleineLargeur>Créer un compte gratuit</Bouton>
-		</article>
-		<article class="carte-prix recommande">
-			<span class="badge">Recommandé</span>
-			<h3>Standard</h3>
-			<p class="montant grand">139 €/an TTC</p>
-			<p class="sous-montant">soit moins de 12 € par mois — facturation annuelle</p>
-			<ul>
-				<li><Check size={20} aria-hidden="true" />Parcelles illimitées</li>
-				<li><Check size={20} aria-hidden="true" />Jusqu'à 5 utilisateurs</li>
-				<li><Check size={20} aria-hidden="true" />Historique de toutes les campagnes</li>
-				<li><Check size={20} aria-hidden="true" />Support e-mail prioritaire</li>
-			</ul>
-			<Bouton href="/inscription" pleineLargeur>Essayer gratuitement — sans carte bancaire</Bouton>
-		</article>
-	</div>
-	<p class="lien-tarifs"><a href="/tarifs">Voir le détail des tarifs</a></p>
-</section>
-
-<!-- 8. FAQ -->
-<section class="faq">
-	<h2 class="titre-section">Vos questions</h2>
-	{#each faq as item, i (item.question)}
-		<div class="accordeon" class:ouvert={faqOuverte === i}>
-			<button
-				aria-expanded={faqOuverte === i}
-				onclick={() => (faqOuverte = faqOuverte === i ? null : i)}
-			>
-				{item.question}
-				<ChevronDown size={24} aria-hidden="true" />
-			</button>
-			{#if faqOuverte === i}
-				<p>{item.reponse}</p>
-			{/if}
+	<!-- ═══════════ BANDE DÉFILANTE ═══════════ -->
+	<div class="bande" id="defilement" aria-hidden="true">
+		<div class="bande-piste">
+			<div class="bande-groupe">
+				<span>Saisie en 30 secondes</span><i>✦</i>
+				<span>100 % hors ligne</span><i>✦</i>
+				<span>Export conforme en 1 clic</span><i>✦</i>
+				<span>Base E-Phy de l'ANSES</span><i>✦</i>
+				<span>Multi-parcelles</span><i>✦</i>
+				<span>Vos données vous appartiennent</span><i>✦</i>
+			</div>
+			<div class="bande-groupe" aria-hidden="true">
+				<span>Saisie en 30 secondes</span><i>✦</i>
+				<span>100 % hors ligne</span><i>✦</i>
+				<span>Export conforme en 1 clic</span><i>✦</i>
+				<span>Base E-Phy de l'ANSES</span><i>✦</i>
+				<span>Multi-parcelles</span><i>✦</i>
+				<span>Vos données vous appartiennent</span><i>✦</i>
+			</div>
 		</div>
-	{/each}
-</section>
+	</div>
 
-<!-- 9. CTA final -->
-<section class="cta-final">
-	<Bouton href="/inscription">Essayer gratuitement — sans carte bancaire</Bouton>
-	<a class="lien-connexion" href="/connexion">Se connecter</a>
-</section>
+	<!-- ═══════════ VIDÉO (E-01 § 5.1.3) ═══════════ -->
+	<VideoDemo />
+	<div class="conteneur transcription-conteneur">
+		<details class="transcription">
+			<summary>Lire la transcription de la vidéo</summary>
+			<p>{transcriptionVideo}</p>
+		</details>
+	</div>
 
-<style>
-	section {
-		padding: var(--esp-12) var(--esp-4);
-	}
-	.titre-section {
-		font-size: 24px;
-		line-height: 32px;
-		text-align: center;
-		margin-bottom: var(--esp-8);
-	}
-	@media (min-width: 1024px) {
-		.titre-section {
-			font-size: 30px;
-			line-height: 38px;
-		}
-	}
+	<!-- ═══════════ CHIFFRES ═══════════ -->
+	<section class="stats section">
+		<div class="conteneur">
+			<div class="stats-grille">
+				<div class="stat" data-reveal>
+					<span class="stat-valeur"><span class="compteur" data-cible="30">0</span><em>s</em></span>
+					<span class="stat-label">pour saisir un traitement, produit et dose compris</span>
+				</div>
+				<div class="stat" data-reveal data-delay="100">
+					<span class="stat-valeur"><span class="compteur" data-cible="100">0</span><em>%</em></span>
+					<span class="stat-label">des saisies possibles sans aucun réseau</span>
+				</div>
+				<div class="stat" data-reveal data-delay="200">
+					<span class="stat-valeur"><span class="compteur" data-cible="5">0</span><em>min</em></span>
+					<span class="stat-label">de l'inscription au premier traitement enregistré</span>
+				</div>
+				<div class="stat" data-reveal data-delay="300">
+					<span class="stat-valeur"><span class="compteur" data-cible="1">0</span><em>clic</em></span>
+					<span class="stat-label">pour exporter votre registre le jour du contrôle</span>
+				</div>
+			</div>
+		</div>
+	</section>
 
-	/* Héros */
-	.heros {
-		background: var(--fond-page);
-	}
-	.heros-contenu {
-		max-width: 1160px;
-		margin: 0 auto;
-		display: grid;
-		gap: var(--esp-8);
-		align-items: center;
-	}
-	@media (min-width: 1024px) {
-		.heros-contenu {
-			grid-template-columns: 7fr 5fr;
-		}
-	}
-	h1 {
-		font-size: 34px;
-		line-height: 40px;
-		font-weight: 700;
-	}
-	@media (min-width: 1024px) {
-		h1 {
-			font-size: 52px;
-			line-height: 58px;
-		}
-	}
-	.souligne {
-		box-shadow: inset 0 -6px 0 0 var(--couleur-accent);
-	}
-	.intro {
-		font-size: 19px;
-		line-height: 30px;
-		color: var(--encre-secondaire);
-		margin-top: var(--esp-5);
-		max-width: 56ch;
-	}
-	.heros-cta {
-		margin-top: var(--esp-8);
-		max-width: 480px;
-	}
-	.mention {
-		font-size: 13px;
-		line-height: 18px;
-		color: var(--encre-secondaire);
-		margin-top: var(--esp-2);
-		text-align: center;
-	}
-	.heros-image {
-		border-radius: var(--rayon-l);
-		border: 1px solid var(--bordure);
-	}
+	<!-- ═══════════ RÉASSURANCE ═══════════ -->
+	<section class="reassurance section">
+		<div class="conteneur">
+			<div class="section-tete" data-reveal>
+				<p class="surtitre">Pourquoi Pulvo</p>
+				<h2>Un registre. Rien de plus, rien de moins.</h2>
+				<p class="section-intro">
+					Pulvo n'est pas un logiciel de gestion d'exploitation. C'est le registre obligatoire, tenu
+					sans effort.
+				</p>
+			</div>
+			<div class="reassurance-grille">
+				<article class="carte-r tilt" data-reveal>
+					<div class="carte-r-icone">
+						<WifiOff size={30} aria-hidden="true" />
+					</div>
+					<h3>Fonctionne sans réseau</h3>
+					<p>
+						Vos saisies sont enregistrées sur votre téléphone et envoyées automatiquement dès que le
+						réseau revient. Aucune donnée perdue, jamais.
+					</p>
+				</article>
+				<article class="carte-r tilt" data-reveal data-delay="120">
+					<div class="carte-r-icone">
+						<FileText size={30} aria-hidden="true" />
+					</div>
+					<h3>Export conforme inclus, même en gratuit</h3>
+					<p>
+						Le registre exigé par l'administration, en un clic — jamais pris en otage, quelle que
+						soit votre formule.
+					</p>
+				</article>
+				<article class="carte-r tilt" data-reveal data-delay="240">
+					<div class="carte-r-icone">
+						<Download size={30} aria-hidden="true" />
+					</div>
+					<h3>Vos données vous appartiennent</h3>
+					<p>
+						Export complet à tout moment, dans un format ouvert et documenté. Même si nous fermions,
+						vous garderiez tout.
+					</p>
+				</article>
+			</div>
+		</div>
+	</section>
 
-	/* Réassurance */
-	.cartes {
-		max-width: 1160px;
-		margin: 0 auto;
-		display: grid;
-		gap: var(--esp-4);
-	}
-	@media (min-width: 640px) {
-		.cartes {
-			grid-template-columns: repeat(3, 1fr);
-		}
-	}
-	.carte {
-		background: var(--fond-surface);
-		border: 1px solid var(--bordure);
-		border-radius: var(--rayon-l);
-		box-shadow: var(--ombre-1);
-		padding: var(--esp-5);
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-2);
-		color: var(--encre);
-	}
-	.carte :global(svg) {
-		color: var(--couleur-primaire);
-	}
-	.carte h2 {
-		font-size: 19px;
-		line-height: 26px;
-	}
-	.carte p {
-		font-size: 15px;
-		line-height: 22px;
-		color: var(--encre-secondaire);
-	}
+	<!-- ═══════════ COMPTE À REBOURS 2027 ═══════════ -->
+	<section class="echeance" id="echeance">
+		<div class="echeance-fond" data-parallax-fond>
+			<img src="/images/pilier-obligation-2027.webp" alt="" loading="lazy" />
+			<div class="echeance-voile"></div>
+		</div>
+		<div class="conteneur echeance-contenu">
+			<p class="surtitre surtitre-clair" data-reveal>Le règlement (UE) 2023/564</p>
+			<h2 data-reveal data-delay="100" id="echeance-titre">
+				Le 1<sup>er</sup> janvier 2027,<br />le cahier papier ne suffira plus.
+			</h2>
+			<p class="echeance-texte" data-reveal data-delay="200" id="echeance-texte">
+				Le registre des traitements phytosanitaires devra être tenu au format électronique lisible
+				par machine. Pulvo est déjà prêt. Et vous ?
+			</p>
+			<p data-reveal data-delay="250">
+				<a class="echeance-lien" href="/registre-phytosanitaire-obligatoire-2027"
+					>Comprendre l'obligation 2027 →</a
+				>
+			</p>
+			<div
+				class="compte-a-rebours"
+				data-reveal
+				data-delay="300"
+				role="timer"
+				aria-label="Compte à rebours avant le 1er janvier 2027"
+				id="compte-a-rebours"
+			>
+				<div class="car-case"><span class="car-valeur" id="car-jours">—</span><span class="car-label">jours</span></div>
+				<span class="car-sep">:</span>
+				<div class="car-case"><span class="car-valeur" id="car-heures">—</span><span class="car-label">heures</span></div>
+				<span class="car-sep">:</span>
+				<div class="car-case"><span class="car-valeur" id="car-minutes">—</span><span class="car-label">minutes</span></div>
+				<span class="car-sep">:</span>
+				<div class="car-case"><span class="car-valeur" id="car-secondes">—</span><span class="car-label">secondes</span></div>
+			</div>
+			<!-- Bascule post-échéance (claude R3 § compte à rebours) : après le 1er
+			     janvier 2027, on n'affiche jamais « 00:00:00 » — la deuxième vague,
+			     ceux qui n'ont rien fait, doit lire « il est encore temps ». -->
+			<div class="echeance-apres" id="echeance-apres" hidden data-reveal data-delay="300">
+				<p class="apres-accroche">L'obligation est en vigueur.</p>
+				<p class="apres-texte">
+					Pas encore de registre numérique ? Il n'est pas trop tard : Pulvo vous met en règle
+					en 5 minutes, et votre saison entière tient en moins de 10 minutes de saisie.
+				</p>
+			</div>
+		</div>
+	</section>
 
-	/* Bloc réglementaire */
-	.reglementaire .bloc {
-		max-width: 720px;
-		margin: 0 auto;
-		background: var(--fond-surface);
-		border-left: 4px solid var(--couleur-primaire);
-		border-radius: var(--rayon-s);
-		padding: var(--esp-5);
-		font-size: 17px;
-		line-height: 28px;
-	}
-	.reglementaire a {
-		display: inline-block;
-		margin-top: var(--esp-3);
-		font-weight: 500;
-	}
+	<!-- ═══════════ COMMENT ÇA MARCHE ═══════════ -->
+	<section class="etapes section" id="comment-ca-marche">
+		<div class="conteneur">
+			<div class="section-tete" data-reveal>
+				<p class="surtitre">Comment ça marche</p>
+				<h2>Trois gestes, et c'est tenu.</h2>
+			</div>
 
-	/* Étapes */
-	.etapes ol {
-		max-width: 1160px;
-		margin: 0 auto;
-		padding: 0;
-		list-style: none;
-		display: grid;
-		gap: var(--esp-8);
-	}
-	@media (min-width: 1024px) {
-		.etapes ol {
-			grid-template-columns: repeat(3, 1fr);
-		}
-	}
-	.numero {
-		font-family: var(--police-titres);
-		font-size: 28px;
-		font-weight: 700;
-		color: var(--couleur-accent);
-	}
-	.etapes h3 {
-		font-size: 19px;
-		margin: var(--esp-2) 0;
-	}
-	.etapes p {
-		font-size: 15px;
-		line-height: 22px;
-		color: var(--encre-secondaire);
-	}
+			<div class="etape" data-reveal>
+				<div class="etape-texte">
+					<span class="etape-num">01</span>
+					<h3>Créez vos parcelles</h3>
+					<p>
+						Nom, surface, culture, référence îlot PAC. Trois champs, deux minutes — aucune
+						cartographie compliquée, aucun paramétrage interminable.
+					</p>
+				</div>
+				<figure class="etape-photo" data-parallax-img>
+					<img
+						src="/images/pilier-viticulture.webp"
+						alt="Un viticulteur marche entre ses rangs de vigne au soleil couchant"
+						loading="lazy"
+					/>
+				</figure>
+			</div>
 
-	/* Prix */
-	.prix {
-		background: var(--fond-page);
-	}
-	.cartes-prix {
-		max-width: 840px;
-		margin: 0 auto;
-		display: grid;
-		gap: var(--esp-4);
-	}
-	@media (min-width: 640px) {
-		.cartes-prix {
-			grid-template-columns: repeat(2, minmax(0, 400px));
-			justify-content: center;
-		}
-	}
-	.carte-prix {
-		position: relative;
-		background: var(--fond-surface);
-		border: 1px solid var(--bordure);
-		border-radius: var(--rayon-l);
-		padding: var(--esp-6);
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-4);
-	}
-	.carte-prix.recommande {
-		border: 2px solid var(--couleur-primaire);
-	}
-	.badge {
-		position: absolute;
-		top: calc(-1 * var(--esp-3));
-		left: var(--esp-6);
-		background: var(--couleur-primaire-teinte);
-		color: var(--couleur-primaire);
-		font-size: 13px;
-		font-weight: 600;
-		padding: 4px 12px;
-		border-radius: var(--rayon-plein);
-	}
-	.carte-prix h3 {
-		font-size: 19px;
-	}
-	.montant {
-		font-family: var(--police-titres);
-		font-size: 28px;
-		font-weight: 700;
-	}
-	.montant.grand {
-		font-size: 34px;
-	}
-	.sous-montant {
-		font-size: 15px;
-		color: var(--encre-secondaire);
-		margin-top: calc(-1 * var(--esp-3));
-	}
-	.carte-prix ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-2);
-		flex: 1;
-	}
-	.carte-prix li {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--esp-2);
-		font-size: 15px;
-		line-height: 22px;
-	}
-	.carte-prix li :global(svg) {
-		color: var(--couleur-primaire);
-		flex-shrink: 0;
-		margin-top: 1px;
-	}
-	.lien-tarifs {
-		text-align: center;
-		margin-top: var(--esp-6);
-	}
+			<div class="etape etape-inverse" data-reveal>
+				<div class="etape-texte">
+					<span class="etape-num">02</span>
+					<h3>Saisissez en 30 secondes</h3>
+					<p>
+						Produit pré-mémorisé, dose habituelle proposée, date et heure automatiques. Même sans
+						réseau, au fond de la dernière parcelle.
+					</p>
+				</div>
+				<figure class="etape-photo" data-parallax-img>
+					<img
+						src="/images/blog-06-application-hors-ligne.webp"
+						alt="Une main tient un téléphone au milieu des vignes, sans réseau"
+						loading="lazy"
+					/>
+				</figure>
+			</div>
 
-	/* FAQ */
-	.faq {
-		max-width: 720px;
-		margin: 0 auto;
-	}
-	.accordeon {
-		border-bottom: 1px solid var(--bordure);
-	}
-	.accordeon button {
-		width: 100%;
-		min-height: 56px;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--esp-4);
-		background: none;
-		border: none;
-		text-align: left;
-		font-size: 17px;
-		font-weight: 600;
-		color: var(--encre);
-		padding: var(--esp-4) 0;
-	}
-	.accordeon button :global(svg) {
-		flex-shrink: 0;
-		transition: transform var(--transition);
-	}
-	.accordeon.ouvert button :global(svg) {
-		transform: rotate(180deg);
-	}
-	.accordeon p {
-		padding: 0 0 var(--esp-4);
-		font-size: 17px;
-		line-height: 28px;
-		color: var(--encre-secondaire);
-	}
+			<div class="etape" data-reveal>
+				<div class="etape-texte">
+					<span class="etape-num">03</span>
+					<h3>Exportez le jour du contrôle</h3>
+					<p>
+						Registre filtré par parcelle, produit ou campagne. PDF de présentation et CSV structuré,
+						conformes, en un clic.
+					</p>
+				</div>
+				<figure class="etape-photo" data-parallax-img>
+					<img
+						src="/images/blog-08-controle-pac.webp"
+						alt="Un exploitant et un contrôleur marchent entre les rangs de vigne"
+						loading="lazy"
+					/>
+				</figure>
+			</div>
+		</div>
+	</section>
 
-	/* CTA final */
-	.cta-final {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--esp-4);
-	}
-	.lien-connexion {
-		min-height: 48px;
-		display: inline-flex;
-		align-items: center;
-	}
-</style>
+	<!-- ═══════════ FONCTIONNALITÉS (BENTO) ═══════════ -->
+	<section class="features section" id="fonctionnalites">
+		<div class="conteneur">
+			<div class="section-tete" data-reveal>
+				<p class="surtitre">Fonctionnalités</p>
+				<h2>Pensé pour la cabine, pas pour le bureau.</h2>
+				<p class="section-intro">
+					Chaque fonctionnalité tient en une phrase — parce que chaque écran tient en un geste.
+				</p>
+			</div>
+
+			<div class="bento">
+				<article class="bento-carte bento-large tilt" data-reveal>
+					<img src="/images/feature-saisie-30s.webp" alt="" class="bento-img" loading="lazy" />
+					<div class="bento-corps">
+						<h3>30 secondes chrono</h3>
+						<p>
+							Produits favoris, doses pré-remplies, parcelle en deux touchés. Du déverrouillage du
+							téléphone à l'enregistrement : 30 secondes.
+						</p>
+					</div>
+				</article>
+				<article class="bento-carte tilt" data-reveal data-delay="100">
+					<img src="/images/feature-offline.webp" alt="" class="bento-img" loading="lazy" />
+					<div class="bento-corps">
+						<h3>Hors ligne d'abord</h3>
+						<p>
+							Conçu pour les vignes de Grande Champagne : zéro réseau requis, la synchro se fait
+							toute seule.
+						</p>
+					</div>
+				</article>
+				<article class="bento-carte tilt" data-reveal data-delay="200">
+					<img src="/images/feature-ephy.webp" alt="" class="bento-img" loading="lazy" />
+					<div class="bento-corps">
+						<h3>La base E-Phy embarquée</h3>
+						<p>N° AMM vérifié, usages autorisés, DAR affiché. La référence ANSES dans votre poche.</p>
+					</div>
+				</article>
+				<article class="bento-carte tilt" data-reveal>
+					<img src="/images/feature-multi-parcelles.webp" alt="" class="bento-img" loading="lazy" />
+					<div class="bento-corps">
+						<h3>Multi-parcelles en un geste</h3>
+						<p>Le même traitement sur 8 parcelles ? Une saisie, huit lignes de registre.</p>
+					</div>
+				</article>
+				<article class="bento-carte tilt" data-reveal data-delay="100">
+					<img src="/images/feature-export-conforme.webp" alt="" class="bento-img" loading="lazy" />
+					<div class="bento-corps">
+						<h3>Export conforme</h3>
+						<p>
+							PDF de présentation + CSV structuré, dans le format attendu par l'administration. S'il
+							change, c'est notre problème.
+						</p>
+					</div>
+				</article>
+				<article class="bento-carte tilt" data-reveal data-delay="200">
+					<img src="/images/feature-multi-utilisateur.webp" alt="" class="bento-img" loading="lazy" />
+					<div class="bento-corps">
+						<h3>Toute l'équipe saisit</h3>
+						<p>Salarié, associé, conjoint : jusqu'à 5 utilisateurs, chacun signe ses saisies.</p>
+					</div>
+				</article>
+				<article class="bento-carte bento-large tilt" data-reveal data-delay="300">
+					<img src="/images/feature-export-donnees.webp" alt="" class="bento-img" loading="lazy" />
+					<div class="bento-corps">
+						<h3>Anti-lock-in, par principe</h3>
+						<p>
+							Export intégral JSON + CSV de tout votre compte, à tout moment, même en formule
+							gratuite. Vous restez parce que c'est bon, pas parce que vous êtes coincé.
+						</p>
+					</div>
+				</article>
+			</div>
+		</div>
+	</section>
+
+	<!-- ═══════════ GALERIE DÉFILANTE ═══════════ -->
+	<section class="galerie" aria-label="Pulvo sur le terrain, en images">
+		<div class="galerie-rangee">
+			<div class="galerie-piste">
+				{#each [0, 1] as copie (copie)}
+					{#each galerieHaut as image (`haut-${copie}-${image.src}`)}
+						<img
+							src={image.src}
+							alt={copie === 0 ? image.alt : ''}
+							aria-hidden={copie === 1 ? 'true' : undefined}
+							loading="lazy"
+						/>
+					{/each}
+				{/each}
+			</div>
+		</div>
+		<div class="galerie-rangee galerie-inverse">
+			<div class="galerie-piste">
+				{#each [0, 1] as copie (copie)}
+					{#each galerieBas as image (`bas-${copie}-${image.src}`)}
+						<img
+							src={image.src}
+							alt={copie === 0 ? image.alt : ''}
+							aria-hidden={copie === 1 ? 'true' : undefined}
+							loading="lazy"
+						/>
+					{/each}
+				{/each}
+			</div>
+		</div>
+	</section>
+
+	<!-- ═══════════ COMPARAISON ═══════════ -->
+	<section class="comparaison section">
+		<div class="conteneur">
+			<div class="section-tete" data-reveal>
+				<p class="surtitre">Le choix est simple</p>
+				<h2>Le vrai concurrent de Pulvo, c'est le cahier papier.</h2>
+				<p class="section-intro">
+					Et le cahier papier meurt réglementairement le 1<sup>er</sup> janvier 2027.
+				</p>
+			</div>
+			<div class="tableau-wrap" data-reveal>
+				<table class="tableau">
+					<thead>
+						<tr>
+							<th scope="col"><span class="visuellement-cache">Critère</span></th>
+							<th scope="col">Le cahier papier</th>
+							<th scope="col">Les suites de gestion</th>
+							<th scope="col" class="col-pulvo"
+								><img src="/images/logo-pulvo-blanc.svg" alt="Pulvo" width="96" height="36" /></th
+							>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<th scope="row">Conforme au 1<sup>er</sup> janvier 2027</th>
+							<td><span class="non">Non</span></td>
+							<td><span class="oui">Oui</span></td>
+							<td class="col-pulvo"><span class="oui">Oui</span></td>
+						</tr>
+						<tr>
+							<th scope="row">Saisie depuis le tracteur</th>
+							<td>Le soir, de mémoire</td>
+							<td>Souvent secondaire</td>
+							<td class="col-pulvo"><strong>30 s chrono</strong></td>
+						</tr>
+						<tr>
+							<th scope="row">Sans réseau</th>
+							<td><span class="oui">Oui</span></td>
+							<td>Variable</td>
+							<td class="col-pulvo"><span class="oui">100 %</span></td>
+						</tr>
+						<tr>
+							<th scope="row">Prise en main</th>
+							<td>—</td>
+							<td>Formation, paramétrage</td>
+							<td class="col-pulvo"><strong>5 minutes</strong></td>
+						</tr>
+						<tr>
+							<th scope="row">Prix</th>
+							<td>0 €, mais non conforme</td>
+							<td>400–800 €/an</td>
+							<td class="col-pulvo"><strong>139 €/an, tout compris</strong></td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</section>
+
+	<!-- ═══════════ TARIFS ═══════════ -->
+	<section class="tarifs section" id="tarifs">
+		<div class="conteneur">
+			<div class="section-tete" data-reveal>
+				<p class="surtitre">Tarifs</p>
+				<h2>Un seul prix. Tout compris.</h2>
+				<p class="section-intro">
+					Essayez gratuitement, passez au Standard quand vos parcelles le demandent.
+				</p>
+			</div>
+
+			<div class="tarifs-grille">
+				<article class="carte-prix" data-reveal>
+					<h3>Gratuit</h3>
+					<p class="prix"><span class="prix-valeur">0&nbsp;€</span></p>
+					<p class="prix-note">pour essayer, grandeur nature</p>
+					<ul class="prix-liste">
+						<li>3 parcelles</li>
+						<li>1 utilisateur</li>
+						<li>Traitements illimités</li>
+						<li>Campagne en cours</li>
+						<li><strong>Export conforme inclus</strong></li>
+						<li>Export intégral des données</li>
+					</ul>
+					<a href="/inscription" class="btn btn-secondaire btn-plein magnetic"
+						><span>Créer un compte gratuit</span></a
+					>
+				</article>
+
+				<article class="carte-prix carte-prix-star" data-reveal data-delay="150">
+					<p class="badge-reco">Recommandé</p>
+					<h3>Standard</h3>
+					<p class="prix"><span class="prix-valeur">139&nbsp;€</span><span class="prix-unite">/an TTC</span></p>
+					<p class="prix-note">soit moins de 12 € par mois — facturation annuelle</p>
+					<ul class="prix-liste">
+						<li>Parcelles <strong>illimitées</strong></li>
+						<li>Jusqu'à <strong>5 utilisateurs</strong></li>
+						<li>Historique de toutes les campagnes</li>
+						<li>Export conforme et intégral</li>
+						<li>Support e-mail prioritaire (&lt; 48 h)</li>
+					</ul>
+					<a href="/inscription" class="btn btn-primaire btn-plein magnetic"
+						><span>Essayer gratuitement — sans carte bancaire</span></a
+					>
+				</article>
+			</div>
+			<p class="tarifs-honnete" data-reveal>
+				Sans engagement au-delà de l'année. Résiliable en deux clics. Vos données restent
+				exportables à tout moment, même en gratuit.
+			</p>
+			<p class="tarifs-lien" data-reveal>
+				<a href="/tarifs">Voir le détail des tarifs</a>
+			</p>
+		</div>
+	</section>
+
+	<!-- ═══════════ FAQ ═══════════ -->
+	<section class="faq section" id="faq">
+		<div class="conteneur conteneur-etroit">
+			<div class="section-tete" data-reveal>
+				<p class="surtitre">Questions fréquentes</p>
+				<h2>Celles qu'on nous pose au salon.</h2>
+			</div>
+
+			<div class="faq-liste">
+				{#each faq as item, i (item.question)}
+					<details class="faq-item" data-reveal data-delay={i === 0 ? undefined : String(i * 80)}>
+						<summary>
+							<span>{item.question}</span>
+							<ChevronDown size={22} aria-hidden="true" />
+						</summary>
+						<div class="faq-reponse"><p>{item.reponse}</p></div>
+					</details>
+				{/each}
+			</div>
+		</div>
+	</section>
+
+	<!-- ═══════════ CTA FINAL ═══════════ -->
+	<section class="cta-final">
+		<div class="cta-fond" data-parallax-fond>
+			<img src="/images/blog-04-exemple-registre-vigne.webp" alt="" loading="lazy" />
+			<div class="cta-voile"></div>
+		</div>
+		<div class="conteneur cta-contenu">
+			<h2 data-reveal>Votre registre, prêt<br />avant le 1<sup>er</sup> janvier.</h2>
+			<p data-reveal data-delay="120">
+				Essayez Pulvo gratuitement — 3 parcelles, export conforme inclus.
+			</p>
+			<div data-reveal data-delay="240">
+				<a href="/inscription" class="btn btn-clair btn-grand magnetic">
+					<span>Essayer gratuitement — sans carte bancaire</span>
+					<ArrowRight size={20} aria-hidden="true" />
+				</a>
+			</div>
+		</div>
+	</section>
+</div>

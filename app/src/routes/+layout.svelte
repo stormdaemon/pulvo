@@ -1,7 +1,10 @@
 <script lang="ts">
 	// Polices auto-hébergées (pas d'appel à fonts.googleapis.com — doc 06 § 1.3)
+	// Archivo 800/900 : graisses du titre héros et des chiffres de la landing (E-01).
 	import '@fontsource/archivo/600.css';
 	import '@fontsource/archivo/700.css';
+	import '@fontsource/archivo/800.css';
+	import '@fontsource/archivo/900.css';
 	import '@fontsource/inter/400.css';
 	import '@fontsource/inter/500.css';
 	import '@fontsource/inter/600.css';
