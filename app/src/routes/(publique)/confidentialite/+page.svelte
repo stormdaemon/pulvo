@@ -46,6 +46,12 @@
 				Base légale : consentement ; désinscription en un clic dans chaque e-mail.
 			</li>
 			<li>
+				<strong>Newsletter hebdomadaire</strong> (conseils d’usage du produit) — la création d’un
+				compte Pulvo emporte abonnement à cette lettre ; désabonnement en un clic dans chaque
+				e-mail (lien de désabonnement), effet immédiat et réversible. Base légale : intérêt
+				légitime.
+			</li>
+			<li>
 				<strong>Journaux techniques</strong> (adresse IP, horodatage des requêtes) — pour la
 				sécurité et le diagnostic des incidents. Base légale : intérêt légitime.
 			</li>

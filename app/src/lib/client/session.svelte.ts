@@ -61,6 +61,12 @@ export async function chargerSession(fetchFn: typeof fetch = fetch): Promise<voi
 		// Réplique E-Phy : chargée après connexion (et au retour réseau, cf.
 		// etat.svelte.ts) — la recherche produit est ensuite 100 % locale (E-10).
 		void synchroniserRepliqueEphy(db);
+		// Synchronisation déclenchée ICI et pas seulement à l'init du module :
+		// après une déconnexion (purge IndexedDB) suivie d'une reconnexion en
+		// navigation SPA, `initialiserEtat` ne rejoue pas — sans cet appel le
+		// registre restait vide jusqu'au cycle des 15 minutes.
+		const { lancerSynchronisation } = await import('./etat.svelte');
+		void lancerSynchronisation();
 	} catch {
 		// Hors ligne : on repart du cache local — la saisie ne dépend jamais du réseau.
 		const cache = await db.meta.get(CLE_CACHE);

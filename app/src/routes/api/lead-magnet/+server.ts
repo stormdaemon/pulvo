@@ -39,29 +39,35 @@ export const POST: RequestHandler = (event) =>
 			ON CONFLICT (email) DO NOTHING`;
 
 		const lien = `${urlApp()}${CHEMIN_MODELE}`;
-		await envoyerEmail({
-			destinataire: adresse,
-			sujet: 'Votre modèle de registre phytosanitaire (Excel, conforme 2027)',
-			corps: [
-				'Bonjour,',
-				'',
-				'Voici votre modèle de registre phytosanitaire au format Excel, conforme aux mentions de l’arrêté du 24 décembre 2025 :',
-				'',
-				lien,
-				'',
-				'Mode d’emploi en 3 points :',
-				'1. Renseignez le nom de votre exploitation et votre SIRET en haut de l’onglet « registre ».',
-				'2. Une ligne par traitement et par parcelle : date, produit et n° AMM, dose et unité, culture, surface ou volume. La première ligne est un exemple à effacer.',
-				'3. L’onglet « mentions » récapitule les obligations légales à connaître en cas de contrôle.',
-				'',
-				'Ce fichier est conforme. Si vous préférez le tableur, gardez-le, il est à vous. Et si après l’avoir rempli quinze fois depuis un tracteur vous voulez gagner du temps, Pulvo saisit un traitement en 30 secondes, même sans réseau :',
-				`${urlApp()}/inscription`,
-				'',
-				'Une question ? Répondez à cet e-mail, nous lisons tout.',
-				'',
-				'L’équipe Pulvo'
-			].join('\n')
-		});
+		await envoyerEmail(
+			{
+				destinataire: adresse,
+				sujet: 'Votre modèle de registre phytosanitaire (Excel, conforme 2027)',
+				corps: [
+					'Bonjour,',
+					'',
+					'Voici votre modèle de registre phytosanitaire au format Excel, conforme aux mentions de l’arrêté du 24 décembre 2025 — il est aussi joint à cet e-mail :',
+					'',
+					lien,
+					'',
+					'Mode d’emploi en 3 points :',
+					'1. Renseignez le nom de votre exploitation et votre SIRET en haut de l’onglet « registre ».',
+					'2. Une ligne par traitement et par parcelle : date, produit et n° AMM, dose et unité, culture, surface ou volume. La première ligne est un exemple à effacer.',
+					'3. L’onglet « mentions » récapitule les obligations légales à connaître en cas de contrôle.',
+					'',
+					'Ce fichier est conforme. Si vous préférez le tableur, gardez-le, il est à vous. Et si après l’avoir rempli quinze fois depuis un tracteur vous voulez gagner du temps, Pulvo saisit un traitement en 30 secondes, même sans réseau :',
+					`${urlApp()}/inscription`,
+					'',
+					'Une question ? Répondez à cet e-mail, nous lisons tout.',
+					'',
+					'L’équipe Pulvo'
+				].join('\n')
+			},
+			{
+				pieceJointeUrl: lien,
+				pieceJointeNom: 'modele-registre-phytosanitaire-pulvo.xlsx'
+			}
+		);
 
 		return json({ recu: true });
 	});

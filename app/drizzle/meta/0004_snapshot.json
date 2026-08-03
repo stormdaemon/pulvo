@@ -1,0 +1,3197 @@
+{
+  "id": "86c5e68d-cb4b-46a2-be46-7a8b62e463a5",
+  "prevId": "662d213d-cb08-42d2-acef-ddda74b9369f",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.abonnements": {
+      "name": "abonnements",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "exploitation_id": {
+          "name": "exploitation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stripe_customer_id": {
+          "name": "stripe_customer_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stripe_subscription_id": {
+          "name": "stripe_subscription_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "statut": {
+          "name": "statut",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "periode_debut": {
+          "name": "periode_debut",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "periode_fin": {
+          "name": "periode_fin",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grace_jusqua": {
+          "name": "grace_jusqua",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resilie_le": {
+          "name": "resilie_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cree_le": {
+          "name": "cree_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "modifie_le": {
+          "name": "modifie_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "abonnements_un_seul_vivant": {
+          "name": "abonnements_un_seul_vivant",
+          "columns": [
+            {
+              "expression": "exploitation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"abonnements\".\"statut\" IN ('actif', 'en_grace', 'resiliation_programmee')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "abonnements_exploitation_id_exploitations_id_fk": {
+          "name": "abonnements_exploitation_id_exploitations_id_fk",
+          "tableFrom": "abonnements",
+          "tableTo": "exploitations",
+          "columnsFrom": [
+            "exploitation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "abonnements_stripe_subscription_id_unique": {
+          "name": "abonnements_stripe_subscription_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "stripe_subscription_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "abonnements_statut": {
+          "name": "abonnements_statut",
+          "value": "\"abonnements\".\"statut\" IN ('actif', 'en_grace', 'resiliation_programmee', 'expire', 'remboursee_rgpd')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.appareils": {
+      "name": "appareils",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "utilisateur_id": {
+          "name": "utilisateur_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nom_usuel": {
+          "name": "nom_usuel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "derniere_synchro_le": {
+          "name": "derniere_synchro_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version_ephy_locale": {
+          "name": "version_ephy_locale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cree_le": {
+          "name": "cree_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "appareils_utilisateur_id_utilisateurs_id_fk": {
+          "name": "appareils_utilisateur_id_utilisateurs_id_fk",
+          "tableFrom": "appareils",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "utilisateur_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.campagnes": {
+      "name": "campagnes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date_debut": {
+          "name": "date_debut",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date_fin": {
+          "name": "date_fin",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "campagnes_code_unique": {
+          "name": "campagnes_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "campagnes_bornes": {
+          "name": "campagnes_bornes",
+          "value": "\"campagnes\".\"date_fin\" > \"campagnes\".\"date_debut\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.conflits_sync": {
+      "name": "conflits_sync",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "exploitation_id": {
+          "name": "exploitation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entite_type": {
+          "name": "entite_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entite_id": {
+          "name": "entite_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision_perdante_id": {
+          "name": "revision_perdante_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'modification_concurrente'"
+        },
+        "detecte_le": {
+          "name": "detecte_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "consulte_le": {
+          "name": "consulte_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retabli_le": {
+          "name": "retabli_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "conflits_a_signaler": {
+          "name": "conflits_a_signaler",
+          "columns": [
+            {
+              "expression": "exploitation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entite_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"conflits_sync\".\"consulte_le\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "conflits_sync_exploitation_id_exploitations_id_fk": {
+          "name": "conflits_sync_exploitation_id_exploitations_id_fk",
+          "tableFrom": "conflits_sync",
+          "tableTo": "exploitations",
+          "columnsFrom": [
+            "exploitation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "conflits_sync_revision_perdante_id_revisions_id_fk": {
+          "name": "conflits_sync_revision_perdante_id_revisions_id_fk",
+          "tableFrom": "conflits_sync",
+          "tableTo": "revisions",
+          "columnsFrom": [
+            "revision_perdante_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "conflits_type": {
+          "name": "conflits_type",
+          "value": "\"conflits_sync\".\"type\" IN ('modification_concurrente', 'modification_sur_supprime')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.cultures_reference": {
+      "name": "cultures_reference",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "smallserial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "libelle": {
+          "name": "libelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "production_principale": {
+          "name": "production_principale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "cultures_reference_libelle_unique": {
+          "name": "cultures_reference_libelle_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "libelle"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ephy_noms_alternatifs": {
+      "name": "ephy_noms_alternatifs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigserial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "produit_id": {
+          "name": "produit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nom": {
+          "name": "nom",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "ephy_noms_alt_unique": {
+          "name": "ephy_noms_alt_unique",
+          "columns": [
+            {
+              "expression": "produit_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "nom",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ephy_noms_alternatifs_produit_id_ephy_produits_id_fk": {
+          "name": "ephy_noms_alternatifs_produit_id_ephy_produits_id_fk",
+          "tableFrom": "ephy_noms_alternatifs",
+          "tableTo": "ephy_produits",
+          "columnsFrom": [
+            "produit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ephy_produits": {
+      "name": "ephy_produits",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "numero_amm": {
+          "name": "numero_amm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nom_commercial": {
+          "name": "nom_commercial",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "titulaire": {
+          "name": "titulaire",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type_produit": {
+          "name": "type_produit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gamme_usage": {
+          "name": "gamme_usage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "etat_autorisation": {
+          "name": "etat_autorisation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date_retrait": {
+          "name": "date_retrait",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cree_le": {
+          "name": "cree_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "modifie_le": {
+          "name": "modifie_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ephy_produits_numero_amm_unique": {
+          "name": "ephy_produits_numero_amm_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "numero_amm"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ephy_produits_etat": {
+          "name": "ephy_produits_etat",
+          "value": "\"ephy_produits\".\"etat_autorisation\" IN ('autorise', 'retire')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.ephy_produits_populaires": {
+      "name": "ephy_produits_populaires",
+      "schema": "",
+      "columns": {
+        "amm": {
+          "name": "amm",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nom": {
+          "name": "nom",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ordre": {
+          "name": "ordre",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ephy_synchronisations": {
+      "name": "ephy_synchronisations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigserial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "demarree_le": {
+          "name": "demarree_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "terminee_le": {
+          "name": "terminee_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "statut": {
+          "name": "statut",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'en_cours'"
+        },
+        "version_source": {
+          "name": "version_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "somme_controle": {
+          "name": "somme_controle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nb_produits": {
+          "name": "nb_produits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nb_usages": {
+          "name": "nb_usages",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "detail_erreur": {
+          "name": "detail_erreur",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ephy_sync_statut": {
+          "name": "ephy_sync_statut",
+          "value": "\"ephy_synchronisations\".\"statut\" IN ('en_cours', 'succes', 'echec', 'rejetee')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.ephy_usages": {
+      "name": "ephy_usages",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "produit_id": {
+          "name": "produit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "identifiant_usage": {
+          "name": "identifiant_usage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "libelle": {
+          "name": "libelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "culture": {
+          "name": "culture",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dose_retenue": {
+          "name": "dose_retenue",
+          "type": "numeric(12, 5)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dose_unite": {
+          "name": "dose_unite",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "delai_avant_recolte_jours": {
+          "name": "delai_avant_recolte_jours",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "etat": {
+          "name": "etat",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "modifie_le": {
+          "name": "modifie_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ephy_usages_produit_usage": {
+          "name": "ephy_usages_produit_usage",
+          "columns": [
+            {
+              "expression": "produit_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "identifiant_usage",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ephy_usages_produit": {
+          "name": "ephy_usages_produit",
+          "columns": [
+            {
+              "expression": "produit_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ephy_usages_produit_id_ephy_produits_id_fk": {
+          "name": "ephy_usages_produit_id_ephy_produits_id_fk",
+          "tableFrom": "ephy_usages",
+          "tableTo": "ephy_produits",
+          "columnsFrom": [
+            "produit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ephy_usages_dose_unite_unites_dose_code_fk": {
+          "name": "ephy_usages_dose_unite_unites_dose_code_fk",
+          "tableFrom": "ephy_usages",
+          "tableTo": "unites_dose",
+          "columnsFrom": [
+            "dose_unite"
+          ],
+          "columnsTo": [
+            "code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ephy_usages_etat": {
+          "name": "ephy_usages_etat",
+          "value": "\"ephy_usages\".\"etat\" IN ('autorise', 'retire')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.exploitations": {
+      "name": "exploitations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "nom": {
+          "name": "nom",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "siret": {
+          "name": "siret",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "departement": {
+          "name": "departement",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "production_principale": {
+          "name": "production_principale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "formule": {
+          "name": "formule",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'gratuit'"
+        },
+        "formule_expire_le": {
+          "name": "formule_expire_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cree_le": {
+          "name": "cree_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "modifie_le": {
+          "name": "modifie_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "supprime_le": {
+          "name": "supprime_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "exploitations_siret": {
+          "name": "exploitations_siret",
+          "value": "\"exploitations\".\"siret\" ~ '^[0-9]{14}$'"
+        },
+        "exploitations_formule": {
+          "name": "exploitations_formule",
+          "value": "\"exploitations\".\"formule\" IN ('gratuit', 'standard')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.exports_generes": {
+      "name": "exports_generes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "exploitation_id": {
+          "name": "exploitation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "utilisateur_id": {
+          "name": "utilisateur_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "format_code": {
+          "name": "format_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "format_version": {
+          "name": "format_version",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "periode_debut": {
+          "name": "periode_debut",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "periode_fin": {
+          "name": "periode_fin",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "filtres": {
+          "name": "filtres",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nb_traitements": {
+          "name": "nb_traitements",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contenait_non_synchronise": {
+          "name": "contenait_non_synchronise",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "somme_controle": {
+          "name": "somme_controle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "origine": {
+          "name": "origine",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "genere_le": {
+          "name": "genere_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recu_le": {
+          "name": "recu_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "exports_par_exploitation": {
+          "name": "exports_par_exploitation",
+          "columns": [
+            {
+              "expression": "exploitation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "genere_le",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "exports_generes_exploitation_id_exploitations_id_fk": {
+          "name": "exports_generes_exploitation_id_exploitations_id_fk",
+          "tableFrom": "exports_generes",
+          "tableTo": "exploitations",
+          "columnsFrom": [
+            "exploitation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "exports_generes_utilisateur_id_utilisateurs_id_fk": {
+          "name": "exports_generes_utilisateur_id_utilisateurs_id_fk",
+          "tableFrom": "exports_generes",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "utilisateur_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "exports_generes_format_fk": {
+          "name": "exports_generes_format_fk",
+          "tableFrom": "exports_generes",
+          "tableTo": "formats_export",
+          "columnsFrom": [
+            "format_code",
+            "format_version"
+          ],
+          "columnsTo": [
+            "code",
+            "version"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "exports_type": {
+          "name": "exports_type",
+          "value": "\"exports_generes\".\"type\" IN ('registre', 'integral')"
+        },
+        "exports_origine": {
+          "name": "exports_origine",
+          "value": "\"exports_generes\".\"origine\" IN ('client', 'serveur')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.formats_export": {
+      "name": "formats_export",
+      "schema": "",
+      "columns": {
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "libelle": {
+          "name": "libelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "statut": {
+          "name": "statut",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'actif'"
+        },
+        "publie_le": {
+          "name": "publie_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "formats_export_code_version_pk": {
+          "name": "formats_export_code_version_pk",
+          "columns": [
+            "code",
+            "version"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "formats_export_statut": {
+          "name": "formats_export_statut",
+          "value": "\"formats_export\".\"statut\" IN ('actif', 'deprecie', 'retire')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.invitations": {
+      "name": "invitations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "exploitation_id": {
+          "name": "exploitation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "citext",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invite_par": {
+          "name": "invite_par",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jeton_hash": {
+          "name": "jeton_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "statut": {
+          "name": "statut",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'envoyee'"
+        },
+        "expire_le": {
+          "name": "expire_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cree_le": {
+          "name": "cree_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "invitations_une_active": {
+          "name": "invitations_une_active",
+          "columns": [
+            {
+              "expression": "exploitation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"invitations\".\"statut\" = 'envoyee'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invitations_exploitation_id_exploitations_id_fk": {
+          "name": "invitations_exploitation_id_exploitations_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "exploitations",
+          "columnsFrom": [
+            "exploitation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "invitations_invite_par_utilisateurs_id_fk": {
+          "name": "invitations_invite_par_utilisateurs_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "invite_par"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "invitations_jeton_hash_unique": {
+          "name": "invitations_jeton_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "jeton_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "invitations_statut": {
+          "name": "invitations_statut",
+          "value": "\"invitations\".\"statut\" IN ('envoyee', 'acceptee', 'revoquee', 'expiree')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.jetons_action": {
+      "name": "jetons_action",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "utilisateur_id": {
+          "name": "utilisateur_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "jeton_hash": {
+          "name": "jeton_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "donnees": {
+          "name": "donnees",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expire_le": {
+          "name": "expire_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "utilise_le": {
+          "name": "utilise_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cree_le": {
+          "name": "cree_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "jetons_action_utilisateur_id_utilisateurs_id_fk": {
+          "name": "jetons_action_utilisateur_id_utilisateurs_id_fk",
+          "tableFrom": "jetons_action",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "utilisateur_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "jetons_action_jeton_hash_unique": {
+          "name": "jetons_action_jeton_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "jeton_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "jetons_action_type": {
+          "name": "jetons_action_type",
+          "value": "\"jetons_action\".\"type\" IN ('verification_email', 'reinitialisation_mdp', 'changement_email', 'annulation_changement_email', 'suppression_compte')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.leads_magnet": {
+      "name": "leads_magnet",
+      "schema": "",
+      "columns": {
+        "email": {
+          "name": "email",
+          "type": "citext",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "created_le": {
+          "name": "created_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.membres_exploitation": {
+      "name": "membres_exploitation",
+      "schema": "",
+      "columns": {
+        "exploitation_id": {
+          "name": "exploitation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "utilisateur_id": {
+          "name": "utilisateur_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'membre'"
+        },
+        "rejoint_le": {
+          "name": "rejoint_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "retire_le": {
+          "name": "retire_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "membres_par_utilisateur": {
+          "name": "membres_par_utilisateur",
+          "columns": [
+            {
+              "expression": "utilisateur_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "membres_exploitation_exploitation_id_exploitations_id_fk": {
+          "name": "membres_exploitation_exploitation_id_exploitations_id_fk",
+          "tableFrom": "membres_exploitation",
+          "tableTo": "exploitations",
+          "columnsFrom": [
+            "exploitation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "membres_exploitation_utilisateur_id_utilisateurs_id_fk": {
+          "name": "membres_exploitation_utilisateur_id_utilisateurs_id_fk",
+          "tableFrom": "membres_exploitation",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "utilisateur_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "membres_exploitation_exploitation_id_utilisateur_id_pk": {
+          "name": "membres_exploitation_exploitation_id_utilisateur_id_pk",
+          "columns": [
+            "exploitation_id",
+            "utilisateur_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "membres_role": {
+          "name": "membres_role",
+          "value": "\"membres_exploitation\".\"role\" IN ('proprietaire', 'membre')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.newsletter_envois": {
+      "name": "newsletter_envois",
+      "schema": "",
+      "columns": {
+        "utilisateur_id": {
+          "name": "utilisateur_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "semaine": {
+          "name": "semaine",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "envoye_le": {
+          "name": "envoye_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "newsletter_envois_utilisateur_id_utilisateurs_id_fk": {
+          "name": "newsletter_envois_utilisateur_id_utilisateurs_id_fk",
+          "tableFrom": "newsletter_envois",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "utilisateur_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "newsletter_envois_utilisateur_id_semaine_pk": {
+          "name": "newsletter_envois_utilisateur_id_semaine_pk",
+          "columns": [
+            "utilisateur_id",
+            "semaine"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.parcelles": {
+      "name": "parcelles",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "exploitation_id": {
+          "name": "exploitation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nom": {
+          "name": "nom",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "surface_ha": {
+          "name": "surface_ha",
+          "type": "numeric(8, 4)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "culture": {
+          "name": "culture",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference_ilot_pac": {
+          "name": "reference_ilot_pac",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "statut_bio": {
+          "name": "statut_bio",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'conventionnel'"
+        },
+        "archivee_le": {
+          "name": "archivee_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verrouillee_le": {
+          "name": "verrouillee_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cree_le_client": {
+          "name": "cree_le_client",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "modifie_le_client": {
+          "name": "modifie_le_client",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recu_le": {
+          "name": "recu_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "modifie_par": {
+          "name": "modifie_par",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "appareil_id": {
+          "name": "appareil_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "supprime_le": {
+          "name": "supprime_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supprime_par": {
+          "name": "supprime_par",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "parcelles_par_exploitation": {
+          "name": "parcelles_par_exploitation",
+          "columns": [
+            {
+              "expression": "exploitation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"parcelles\".\"supprime_le\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "parcelles_exploitation_id_exploitations_id_fk": {
+          "name": "parcelles_exploitation_id_exploitations_id_fk",
+          "tableFrom": "parcelles",
+          "tableTo": "exploitations",
+          "columnsFrom": [
+            "exploitation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "parcelles_modifie_par_utilisateurs_id_fk": {
+          "name": "parcelles_modifie_par_utilisateurs_id_fk",
+          "tableFrom": "parcelles",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "modifie_par"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "parcelles_appareil_id_appareils_id_fk": {
+          "name": "parcelles_appareil_id_appareils_id_fk",
+          "tableFrom": "parcelles",
+          "tableTo": "appareils",
+          "columnsFrom": [
+            "appareil_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "parcelles_supprime_par_utilisateurs_id_fk": {
+          "name": "parcelles_supprime_par_utilisateurs_id_fk",
+          "tableFrom": "parcelles",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "supprime_par"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "parcelles_surface": {
+          "name": "parcelles_surface",
+          "value": "\"parcelles\".\"surface_ha\" > 0"
+        },
+        "parcelles_statut_bio": {
+          "name": "parcelles_statut_bio",
+          "value": "\"parcelles\".\"statut_bio\" IN ('conventionnel', 'conversion', 'bio')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.produits_locaux": {
+      "name": "produits_locaux",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "exploitation_id": {
+          "name": "exploitation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nom_saisi": {
+          "name": "nom_saisi",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amm_saisi": {
+          "name": "amm_saisi",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "statut_rapprochement": {
+          "name": "statut_rapprochement",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'en_attente'"
+        },
+        "ephy_produit_id": {
+          "name": "ephy_produit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rapproche_le": {
+          "name": "rapproche_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cree_le_client": {
+          "name": "cree_le_client",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "modifie_le_client": {
+          "name": "modifie_le_client",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recu_le": {
+          "name": "recu_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "modifie_par": {
+          "name": "modifie_par",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "appareil_id": {
+          "name": "appareil_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "supprime_le": {
+          "name": "supprime_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supprime_par": {
+          "name": "supprime_par",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "produits_locaux_a_rapprocher": {
+          "name": "produits_locaux_a_rapprocher",
+          "columns": [
+            {
+              "expression": "amm_saisi",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"produits_locaux\".\"statut_rapprochement\" = 'en_attente' AND \"produits_locaux\".\"amm_saisi\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "produits_locaux_exploitation_id_exploitations_id_fk": {
+          "name": "produits_locaux_exploitation_id_exploitations_id_fk",
+          "tableFrom": "produits_locaux",
+          "tableTo": "exploitations",
+          "columnsFrom": [
+            "exploitation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "produits_locaux_ephy_produit_id_ephy_produits_id_fk": {
+          "name": "produits_locaux_ephy_produit_id_ephy_produits_id_fk",
+          "tableFrom": "produits_locaux",
+          "tableTo": "ephy_produits",
+          "columnsFrom": [
+            "ephy_produit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "produits_locaux_modifie_par_utilisateurs_id_fk": {
+          "name": "produits_locaux_modifie_par_utilisateurs_id_fk",
+          "tableFrom": "produits_locaux",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "modifie_par"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "produits_locaux_appareil_id_appareils_id_fk": {
+          "name": "produits_locaux_appareil_id_appareils_id_fk",
+          "tableFrom": "produits_locaux",
+          "tableTo": "appareils",
+          "columnsFrom": [
+            "appareil_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "produits_locaux_supprime_par_utilisateurs_id_fk": {
+          "name": "produits_locaux_supprime_par_utilisateurs_id_fk",
+          "tableFrom": "produits_locaux",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "supprime_par"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "produits_locaux_statut": {
+          "name": "produits_locaux_statut",
+          "value": "\"produits_locaux\".\"statut_rapprochement\" IN ('en_attente', 'rapproche', 'introuvable')"
+        },
+        "produits_locaux_coherence": {
+          "name": "produits_locaux_coherence",
+          "value": "(\"produits_locaux\".\"statut_rapprochement\" = 'rapproche') = (\"produits_locaux\".\"ephy_produit_id\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.revisions": {
+      "name": "revisions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "exploitation_id": {
+          "name": "exploitation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entite_type": {
+          "name": "entite_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entite_id": {
+          "name": "entite_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "donnees": {
+          "name": "donnees",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "origine": {
+          "name": "origine",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "auteur_id": {
+          "name": "auteur_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "auteur_nom": {
+          "name": "auteur_nom",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "appareil_id": {
+          "name": "appareil_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "modifie_le_client": {
+          "name": "modifie_le_client",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recu_le": {
+          "name": "recu_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "revisions_entite_version": {
+          "name": "revisions_entite_version",
+          "columns": [
+            {
+              "expression": "entite_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entite_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "revisions_par_entite": {
+          "name": "revisions_par_entite",
+          "columns": [
+            {
+              "expression": "entite_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entite_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "revisions_exploitation_id_exploitations_id_fk": {
+          "name": "revisions_exploitation_id_exploitations_id_fk",
+          "tableFrom": "revisions",
+          "tableTo": "exploitations",
+          "columnsFrom": [
+            "exploitation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "revisions_auteur_id_utilisateurs_id_fk": {
+          "name": "revisions_auteur_id_utilisateurs_id_fk",
+          "tableFrom": "revisions",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "auteur_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "revisions_entite_type": {
+          "name": "revisions_entite_type",
+          "value": "\"revisions\".\"entite_type\" IN ('traitement', 'parcelle', 'produit_local')"
+        },
+        "revisions_origine": {
+          "name": "revisions_origine",
+          "value": "\"revisions\".\"origine\" IN ('modification', 'suppression', 'restauration', 'conflit', 'retablissement', 'rapprochement', 'verrouillage')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sessions": {
+      "name": "sessions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "utilisateur_id": {
+          "name": "utilisateur_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "appareil_id": {
+          "name": "appareil_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jeton_hash": {
+          "name": "jeton_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cree_le": {
+          "name": "cree_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "derniere_activite_le": {
+          "name": "derniere_activite_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expire_le": {
+          "name": "expire_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revoquee_le": {
+          "name": "revoquee_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "sessions_par_utilisateur": {
+          "name": "sessions_par_utilisateur",
+          "columns": [
+            {
+              "expression": "utilisateur_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"sessions\".\"revoquee_le\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sessions_utilisateur_id_utilisateurs_id_fk": {
+          "name": "sessions_utilisateur_id_utilisateurs_id_fk",
+          "tableFrom": "sessions",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "utilisateur_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sessions_appareil_id_appareils_id_fk": {
+          "name": "sessions_appareil_id_appareils_id_fk",
+          "tableFrom": "sessions",
+          "tableTo": "appareils",
+          "columnsFrom": [
+            "appareil_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sessions_jeton_hash_unique": {
+          "name": "sessions_jeton_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "jeton_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.stripe_evenements": {
+      "name": "stripe_evenements",
+      "schema": "",
+      "columns": {
+        "stripe_event_id": {
+          "name": "stripe_event_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "charge_utile": {
+          "name": "charge_utile",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recu_le": {
+          "name": "recu_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "traite_le": {
+          "name": "traite_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "erreur": {
+          "name": "erreur",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.suppressions_rgpd": {
+      "name": "suppressions_rgpd",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "email_hash": {
+          "name": "email_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "demandee_le": {
+          "name": "demandee_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confirmee_le": {
+          "name": "confirmee_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purgee_le": {
+          "name": "purgee_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purge_sauvegardes_prevue_le": {
+          "name": "purge_sauvegardes_prevue_le",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sync_lots": {
+      "name": "sync_lots",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "appareil_id": {
+          "name": "appareil_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "utilisateur_id": {
+          "name": "utilisateur_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "horloge_client": {
+          "name": "horloge_client",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recu_le": {
+          "name": "recu_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "nb_operations": {
+          "name": "nb_operations",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "statut": {
+          "name": "statut",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'recu'"
+        },
+        "traite_le": {
+          "name": "traite_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "sync_lots_par_appareil": {
+          "name": "sync_lots_par_appareil",
+          "columns": [
+            {
+              "expression": "appareil_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "recu_le",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sync_lots_appareil_id_appareils_id_fk": {
+          "name": "sync_lots_appareil_id_appareils_id_fk",
+          "tableFrom": "sync_lots",
+          "tableTo": "appareils",
+          "columnsFrom": [
+            "appareil_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sync_lots_utilisateur_id_utilisateurs_id_fk": {
+          "name": "sync_lots_utilisateur_id_utilisateurs_id_fk",
+          "tableFrom": "sync_lots",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "utilisateur_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sync_lots_statut": {
+          "name": "sync_lots_statut",
+          "value": "\"sync_lots\".\"statut\" IN ('recu', 'traite', 'partiel')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sync_operations": {
+      "name": "sync_operations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "lot_id": {
+          "name": "lot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entite_type": {
+          "name": "entite_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entite_id": {
+          "name": "entite_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "charge_utile": {
+          "name": "charge_utile",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resultat": {
+          "name": "resultat",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "code_rejet": {
+          "name": "code_rejet",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recu_le": {
+          "name": "recu_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "sync_operations_par_entite": {
+          "name": "sync_operations_par_entite",
+          "columns": [
+            {
+              "expression": "entite_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entite_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "recu_le",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sync_operations_lot_id_sync_lots_id_fk": {
+          "name": "sync_operations_lot_id_sync_lots_id_fk",
+          "tableFrom": "sync_operations",
+          "tableTo": "sync_lots",
+          "columnsFrom": [
+            "lot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sync_operations_entite_type": {
+          "name": "sync_operations_entite_type",
+          "value": "\"sync_operations\".\"entite_type\" IN ('traitement', 'parcelle', 'produit_local')"
+        },
+        "sync_operations_action": {
+          "name": "sync_operations_action",
+          "value": "\"sync_operations\".\"action\" IN ('creation', 'modification', 'suppression', 'restauration')"
+        },
+        "sync_operations_resultat": {
+          "name": "sync_operations_resultat",
+          "value": "\"sync_operations\".\"resultat\" IN ('appliquee', 'ignoree_deja_traitee', 'gagnante_conflit', 'perdante_conflit', 'rejetee')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.traitements": {
+      "name": "traitements",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "exploitation_id": {
+          "name": "exploitation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "parcelle_id": {
+          "name": "parcelle_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "groupe_saisie_id": {
+          "name": "groupe_saisie_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "campagne_id": {
+          "name": "campagne_id",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "produit_nom": {
+          "name": "produit_nom",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "numero_amm": {
+          "name": "numero_amm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ephy_produit_id": {
+          "name": "ephy_produit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "produit_local_id": {
+          "name": "produit_local_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dose_valeur": {
+          "name": "dose_valeur",
+          "type": "numeric(12, 5)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dose_unite": {
+          "name": "dose_unite",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "culture": {
+          "name": "culture",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ephy_usage_id": {
+          "name": "ephy_usage_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "usage_libelle": {
+          "name": "usage_libelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "statut_bio": {
+          "name": "statut_bio",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'conventionnel'"
+        },
+        "date_traitement": {
+          "name": "date_traitement",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "heure_traitement": {
+          "name": "heure_traitement",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "surface_traitee_ha": {
+          "name": "surface_traitee_ha",
+          "type": "numeric(8, 4)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "volume_traite_l": {
+          "name": "volume_traite_l",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "commentaire": {
+          "name": "commentaire",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "auteur_id": {
+          "name": "auteur_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "auteur_nom": {
+          "name": "auteur_nom",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cree_le_client": {
+          "name": "cree_le_client",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "modifie_le_client": {
+          "name": "modifie_le_client",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recu_le": {
+          "name": "recu_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "modifie_par": {
+          "name": "modifie_par",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "appareil_id": {
+          "name": "appareil_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "supprime_le": {
+          "name": "supprime_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supprime_par": {
+          "name": "supprime_par",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "traitements_registre": {
+          "name": "traitements_registre",
+          "columns": [
+            {
+              "expression": "exploitation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "date_traitement",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "heure_traitement",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"traitements\".\"supprime_le\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "traitements_par_parcelle": {
+          "name": "traitements_par_parcelle",
+          "columns": [
+            {
+              "expression": "parcelle_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "date_traitement",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"traitements\".\"supprime_le\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "traitements_par_campagne": {
+          "name": "traitements_par_campagne",
+          "columns": [
+            {
+              "expression": "exploitation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "campagne_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"traitements\".\"supprime_le\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "traitements_par_produit": {
+          "name": "traitements_par_produit",
+          "columns": [
+            {
+              "expression": "exploitation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ephy_produit_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "date_traitement",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"traitements\".\"supprime_le\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "traitements_par_groupe": {
+          "name": "traitements_par_groupe",
+          "columns": [
+            {
+              "expression": "groupe_saisie_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "traitements_exploitation_id_exploitations_id_fk": {
+          "name": "traitements_exploitation_id_exploitations_id_fk",
+          "tableFrom": "traitements",
+          "tableTo": "exploitations",
+          "columnsFrom": [
+            "exploitation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "traitements_parcelle_id_parcelles_id_fk": {
+          "name": "traitements_parcelle_id_parcelles_id_fk",
+          "tableFrom": "traitements",
+          "tableTo": "parcelles",
+          "columnsFrom": [
+            "parcelle_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "traitements_campagne_id_campagnes_id_fk": {
+          "name": "traitements_campagne_id_campagnes_id_fk",
+          "tableFrom": "traitements",
+          "tableTo": "campagnes",
+          "columnsFrom": [
+            "campagne_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "traitements_ephy_produit_id_ephy_produits_id_fk": {
+          "name": "traitements_ephy_produit_id_ephy_produits_id_fk",
+          "tableFrom": "traitements",
+          "tableTo": "ephy_produits",
+          "columnsFrom": [
+            "ephy_produit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "traitements_produit_local_id_produits_locaux_id_fk": {
+          "name": "traitements_produit_local_id_produits_locaux_id_fk",
+          "tableFrom": "traitements",
+          "tableTo": "produits_locaux",
+          "columnsFrom": [
+            "produit_local_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "traitements_dose_unite_unites_dose_code_fk": {
+          "name": "traitements_dose_unite_unites_dose_code_fk",
+          "tableFrom": "traitements",
+          "tableTo": "unites_dose",
+          "columnsFrom": [
+            "dose_unite"
+          ],
+          "columnsTo": [
+            "code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "traitements_ephy_usage_id_ephy_usages_id_fk": {
+          "name": "traitements_ephy_usage_id_ephy_usages_id_fk",
+          "tableFrom": "traitements",
+          "tableTo": "ephy_usages",
+          "columnsFrom": [
+            "ephy_usage_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "traitements_auteur_id_utilisateurs_id_fk": {
+          "name": "traitements_auteur_id_utilisateurs_id_fk",
+          "tableFrom": "traitements",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "auteur_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "traitements_modifie_par_utilisateurs_id_fk": {
+          "name": "traitements_modifie_par_utilisateurs_id_fk",
+          "tableFrom": "traitements",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "modifie_par"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "traitements_appareil_id_appareils_id_fk": {
+          "name": "traitements_appareil_id_appareils_id_fk",
+          "tableFrom": "traitements",
+          "tableTo": "appareils",
+          "columnsFrom": [
+            "appareil_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "traitements_supprime_par_utilisateurs_id_fk": {
+          "name": "traitements_supprime_par_utilisateurs_id_fk",
+          "tableFrom": "traitements",
+          "tableTo": "utilisateurs",
+          "columnsFrom": [
+            "supprime_par"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "traitements_dose": {
+          "name": "traitements_dose",
+          "value": "\"traitements\".\"dose_valeur\" > 0"
+        },
+        "traitements_statut_bio": {
+          "name": "traitements_statut_bio",
+          "value": "\"traitements\".\"statut_bio\" IN ('conventionnel', 'conversion', 'bio')"
+        },
+        "traitements_surface": {
+          "name": "traitements_surface",
+          "value": "\"traitements\".\"surface_traitee_ha\" > 0"
+        },
+        "traitements_volume": {
+          "name": "traitements_volume",
+          "value": "\"traitements\".\"volume_traite_l\" > 0"
+        },
+        "traitements_surface_ou_volume": {
+          "name": "traitements_surface_ou_volume",
+          "value": "\"traitements\".\"surface_traitee_ha\" IS NOT NULL OR \"traitements\".\"volume_traite_l\" IS NOT NULL"
+        },
+        "traitements_produit_rattache": {
+          "name": "traitements_produit_rattache",
+          "value": "\"traitements\".\"ephy_produit_id\" IS NOT NULL OR \"traitements\".\"produit_local_id\" IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.unites_dose": {
+      "name": "unites_dose",
+      "schema": "",
+      "columns": {
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "libelle": {
+          "name": "libelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ephy'"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "unites_dose_source": {
+          "name": "unites_dose_source",
+          "value": "\"unites_dose\".\"source\" IN ('ephy', 'manuel')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.utilisateurs": {
+      "name": "utilisateurs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "email": {
+          "name": "email",
+          "type": "citext",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mot_de_passe_hash": {
+          "name": "mot_de_passe_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email_verifie_le": {
+          "name": "email_verifie_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nom_affiche": {
+          "name": "nom_affiche",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "newsletter_desabonne_le": {
+          "name": "newsletter_desabonne_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cree_le": {
+          "name": "cree_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "modifie_le": {
+          "name": "modifie_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "supprime_le": {
+          "name": "supprime_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "utilisateurs_email_unique": {
+          "name": "utilisateurs_email_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "email"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

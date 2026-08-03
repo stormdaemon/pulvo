@@ -7,6 +7,7 @@
 	import BadgeSync from '$lib/composants/BadgeSync.svelte';
 	import BarreOnglets from '$lib/composants/BarreOnglets.svelte';
 	import EtatVide from '$lib/composants/EtatVide.svelte';
+	import Squelette from '$lib/composants/Squelette.svelte';
 	import { ouvrirBaseLocale, type TraitementLocal, type ParcelleLocale, type ConflitLocal } from '$lib/client/db';
 	import { listerRegistreLocal } from '$lib/client/registre-local';
 	import { campagneDe, libelleCampagne } from '$lib/client/campagnes';
@@ -18,6 +19,9 @@
 	let parcelles = $state<Map<string, ParcelleLocale>>(new Map());
 	let conflits = $state<Set<string>>(new Set());
 	let charge = $state(false);
+	/** Faux tant qu'aucune synchro n'a abouti sur CET appareil (curseur absent) :
+	 *  distingue « registre vide » de « registre pas encore rapatrié ». */
+	let synchroInitialeFaite = $state(true);
 
 	// --- Cartes contextuelles (une à la fois, doc 06 § 3.3) --------------------
 	/** Saisies en attente depuis plus de 7 jours (carte d'avertissement). */
@@ -49,6 +53,8 @@
 			Date.now() - new Date(plusAncienne).getTime() > 7 * 86400_000
 				? { nb: operations.length, depuisIso: plusAncienne }
 				: null;
+		// Le curseur n'existe qu'après un premier tirage réussi du delta serveur.
+		synchroInitialeFaite = (await db.meta.get('curseur_delta')) !== undefined;
 		charge = true;
 	}
 
@@ -155,12 +161,22 @@
 	{/if}
 
 	{#if charge && traitements.length === 0}
-		<EtatVide
-			titre="Votre registre est prêt."
-			phrase="Saisissez votre premier traitement — 30 secondes chrono."
-		>
-			{#snippet icone()}<FileText size={32} />{/snippet}
-		</EtatVide>
+		{#if !synchroInitialeFaite && !etatSync.horsLigne}
+			<!-- Première ouverture après connexion (ou reconnexion post-purge) :
+			     le delta serveur est en cours de rapatriement — on montre un
+			     chargement, JAMAIS l'état vide qui laisserait croire à une perte. -->
+			<div class="recuperation" aria-live="polite">
+				<Squelette variante="ligne" lignes={4} />
+				<p>Récupération de votre registre…</p>
+			</div>
+		{:else}
+			<EtatVide
+				titre="Votre registre est prêt."
+				phrase="Saisissez votre premier traitement — 30 secondes chrono."
+			>
+				{#snippet icone()}<FileText size={32} />{/snippet}
+			</EtatVide>
+		{/if}
 	{:else}
 		{#each groupes as [date, lignes] (date)}
 			<h2 class="separateur">{libelleDate(date)}</h2>
@@ -271,6 +287,17 @@
 		border-radius: var(--rayon-s);
 		padding: var(--esp-2) var(--esp-3);
 		margin-bottom: var(--esp-3);
+	}
+	.recuperation {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-4);
+		padding-top: var(--esp-6);
+	}
+	.recuperation p {
+		font-size: 15px;
+		color: var(--encre-secondaire);
+		text-align: center;
 	}
 	.carte {
 		display: flex;

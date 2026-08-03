@@ -41,6 +41,25 @@ describe('endpoints auth — inscription / connexion', () => {
 		expect(event.jar.get('pulvo_session')).toBeTruthy();
 	});
 
+	it('POST inscription : 1 e-mail de bienvenue avec un jeton de vérification valide (48 h)', async () => {
+		await inscrireViaEndpoint();
+
+		const emails = derniersEmails();
+		expect(emails).toHaveLength(1);
+		expect(emails[0].destinataire).toBe('jm@example.fr');
+		expect(emails[0].sujet).toBe('Bienvenue sur Pulvo — confirmez votre e-mail');
+		expect(emails[0].corps).toContain('3 parcelles gratuites');
+		expect(emails[0].corps).toContain('valable 48 h');
+
+		// Le jeton du lien confirme réellement l'adresse.
+		const jeton = emails[0].corps.match(/verification\?jeton=([A-Za-z0-9_-]+)/)?.[1];
+		expect(jeton).toBeTruthy();
+		const confirme = fabriquerEvent({ body: { jeton } });
+		expect((await verifConfirmerPost(confirme as never)).status).toBe(200);
+		const [u] = await sql()`SELECT email_verifie_le FROM utilisateurs`;
+		expect(u.email_verifie_le).not.toBeNull();
+	});
+
 	it('POST inscription : 409 code email_deja_utilise en doublon', async () => {
 		await inscrireViaEndpoint();
 		const { reponse, json } = await inscrireViaEndpoint();
@@ -119,10 +138,13 @@ describe('endpoints auth — vérification e-mail et mot de passe oublié', () =
 		const reponseDemande = await verifDemanderPost(demande as never);
 		expect(reponseDemande.status).toBe(202);
 
+		// 1 e-mail de bienvenue à l'inscription + 1 e-mail de vérification ici.
 		const emails = derniersEmails();
-		expect(emails.length).toBe(1);
-		expect(emails[0].destinataire).toBe('jm@example.fr');
-		const jetonVerif = emails[0].corps.match(/jeton=([A-Za-z0-9_-]+)/)?.[1];
+		expect(emails.length).toBe(2);
+		const emailVerif = emails.at(-1)!;
+		expect(emailVerif.destinataire).toBe('jm@example.fr');
+		expect(emailVerif.sujet).toContain('Confirmez votre adresse e-mail');
+		const jetonVerif = emailVerif.corps.match(/jeton=([A-Za-z0-9_-]+)/)?.[1];
 		expect(jetonVerif).toBeTruthy();
 
 		const confirme = fabriquerEvent({ body: { jeton: jetonVerif } });
@@ -133,19 +155,22 @@ describe('endpoints auth — vérification e-mail et mot de passe oublié', () =
 
 	it('mdp/demander répond 202 même pour un e-mail inconnu, sans envoyer d’e-mail', async () => {
 		await inscrireViaEndpoint();
+		// Seul l'e-mail de bienvenue (inscription) est parti pour l'instant.
+		expect(derniersEmails().length).toBe(1);
+
 		const inconnu = fabriquerEvent({ body: { email: 'inconnu@example.fr' } });
 		expect((await mdpDemanderPost(inconnu as never)).status).toBe(202);
-		expect(derniersEmails().length).toBe(0);
+		expect(derniersEmails().length).toBe(1);
 
 		const connu = fabriquerEvent({ body: { email: 'jm@example.fr' } });
 		expect((await mdpDemanderPost(connu as never)).status).toBe(202);
-		expect(derniersEmails().length).toBe(1);
+		expect(derniersEmails().length).toBe(2);
 	});
 
 	it('mdp/reinitialiser change le mot de passe via le jeton reçu par e-mail', async () => {
 		await inscrireViaEndpoint();
 		await mdpDemanderPost(fabriquerEvent({ body: { email: 'jm@example.fr' } }) as never);
-		const jetonMdp = derniersEmails()[0].corps.match(/jeton=([A-Za-z0-9_-]+)/)?.[1];
+		const jetonMdp = derniersEmails().at(-1)?.corps.match(/jeton=([A-Za-z0-9_-]+)/)?.[1];
 
 		const reinit = fabriquerEvent({ body: { jeton: jetonMdp, motDePasse: 'nouveauMdp1!' } });
 		expect((await mdpReinitialiserPost(reinit as never)).status).toBe(200);

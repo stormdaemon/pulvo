@@ -46,6 +46,7 @@ export const REGLES = {
 	recherche: { max: 300, fenetreSecondes: 300, blocageSecondes: 120 },
 	ephy: { max: 30, fenetreSecondes: 3600, blocageSecondes: 300 },
 	lead_magnet: { max: 10, fenetreSecondes: 3600, blocageSecondes: 3600 },
+	desabonnement: { max: 30, fenetreSecondes: 3600, blocageSecondes: 600 },
 	invitation: { max: 20, fenetreSecondes: 3600, blocageSecondes: 1800 },
 	suppression_compte: { max: 5, fenetreSecondes: 3600, blocageSecondes: 3600 }
 } as const satisfies Record<string, RegleLimite>;

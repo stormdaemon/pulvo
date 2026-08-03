@@ -319,6 +319,41 @@ L'export local (hors ligne) a son miroir dans `app/src/lib/client/export-local.t
 
 ---
 
+## 6 bis. E-mails : transport GAS, transactionnels et newsletter
+
+### Transport (priorité)
+`src/lib/server/email/mailer.ts` choisit le transport dans cet ordre :
+1. **Google Apps Script** (`GAS_MAILER_URL` + `GAS_MAILER_SECRET` définis) — Web App déployée sur le compte Google du client. Contrat : `POST { secret, action:'send'|'ping', to, subject, text, from?, attachmentUrl?, attachmentName? }` → `{ ok:true }` / `{ ok:false, error }` (401 = secret invalide, quota = `ok:false, error:'quota'`). Timeout 10 s, **pas de retry** : un échec lève une erreur (même sémantique que SMTP) — les chemins critiques absorbent et loggent. Sonde d'exploitation : `quotaGasMailer()` (action `ping` → quota du jour).
+   - **Protocole de redirection (critique)** : le `/exec` d'Apps Script répond 302 après avoir *déposé* le corps côté serveur ; il faut suivre l'URL de `Location` en **GET, sans corps** — ré-émettre le corps en POST sur l'echo provoque un 405. Le mailer applique exactement ça (`redirect: 'manual'` puis GET), et refuse toute réponse en forme de doGet (clé `service`) comme faux positif. Tests de régression : `tests/mailer-gas.test.ts` (bloc « Protocole de redirection »).
+   - **Déploiement / mise à jour du script** (`infra/gas/pulvo-mailer.gs`, placeholder dans le dépôt — le vrai secret vit dans le script déployé et dans `.env` du VPS) : coller le code dans le projet Apps Script → Déployer → Gérer les déploiements → crayon → **Nouvelle version** → Déployer. `/exec` sert la VERSION déployée, jamais le code tête ; après chaque nouvelle version, l'endpoint met ~1-2 min à propager (404/405 transitoires). Accès requis : « Exécuter en tant que : Moi » + « Qui a accès : Tout le monde ». Quota du compte Gmail gratuit : **100 e-mails/jour** (la newsletter est plafonnée à 40/jour).
+2. **SMTP** (`SMTP_URL`, nodemailer) — repli historique, conservé.
+3. **Console** (dev, rien ne part) ; **boîte mémoire** en test (VITEST).
+
+`emailEstConfigure()` indique si un transport réel existe. Pièce jointe : le lead magnet passe `attachmentUrl` (le GAS télécharge et joint le XLSX) en plus du lien dans le corps.
+
+### E-mails transactionnels envoyés
+| Déclencheur | Sujet |
+|---|---|
+| Inscription (endpoint, jeton 48 h créé) | « Bienvenue sur Pulvo — confirmez votre e-mail » |
+| `verification/demander` (bandeau E-03) | « Confirmez votre adresse e-mail — Pulvo » |
+| `mdp/demander` | réinitialisation (2 h) |
+| Lead magnet (`/api/lead-magnet`) | « Votre modèle de registre phytosanitaire (Excel, conforme 2027) » + pièce jointe |
+| Invitation membre | lien d'invitation (7 j) |
+| Suppression de compte (RGPD) | jeton de confirmation (24 h) |
+| Stripe `checkout.session.completed` | « Bienvenue dans Pulvo Standard » |
+| Stripe `invoice.payment_failed` | « Votre renouvellement a échoué — action requise » (grâce 14 j) |
+| Stripe `customer.subscription.updated` → résiliation programmée | « C'est noté — votre abonnement reste actif jusqu'au [date] » |
+
+Les e-mails Stripe sont **non bloquants** : un échec du mailer est loggé, le webhook reste acquitté. Celui de résiliation ne part qu'à la transition effective (`UPDATE … RETURNING`) : un événement rejoué ne le renvoie pas.
+
+### Newsletter hebdomadaire (opt-out, inscrits d'office)
+- **Tâche quotidienne** du planificateur (~04 h 30, après échéances et E-Phy) : sélection des utilisateurs en **formule gratuite** (pas d'abonnement vivant), e-mail vérifié, non désabonnés, pas déjà servis — **40 envois/jour max** (quota Gmail). Sujet : « Pulvo — le geste de la semaine » ; corps : un conseil rotatif parmi 4 (hors ligne, recherche produit, multi-parcelles, export de campagne), rappel Standard 139 €/an, lien de désabonnement obligatoire.
+- **Idempotence** : table `newsletter_envois` (PK `(utilisateur_id, semaine)` — semaine ISO `'2026-S32'`), insérée après chaque envoi réussi (migration `0004` ; `utilisateurs.newsletter_desabonne_le` NULL = abonné).
+- **Désabonnement stateless** : jeton = HMAC-SHA256(`AUTH_SECRET`, e-mail normalisé), vérifié en temps constant. Page publique `/desabonnement` (load serveur vérifie le lien) → `POST /api/newsletter/desabonnement` ; « Se réabonner » = même endpoint avec `action:'reabonner'`. Idempotent des deux côtés.
+- Mention légale : paragraphe dédié dans `/confidentialite`.
+
+---
+
 ## 7. Checklist de mise en production
 
 - [ ] **Domaine** configuré (A/AAAA vers le VPS), `infra/Caddyfile` adapté.
@@ -326,7 +361,7 @@ L'export local (hors ligne) a son miroir dans `app/src/lib/client/export-local.t
 - [ ] **Secrets** : `AUTH_SECRET` aléatoire, `POSTGRES_PASSWORD` fort, jamais commités.
 - [ ] **Stripe live** : produit 139 €/an créé, `STRIPE_PRICE_ID_ANNUEL` renseigné, webhook `https://pulvo.fr/api/webhooks/stripe` configuré et testé (paiement de test réussi → formule passe à Standard).
 - [ ] **Rôle base** : en production, faire tourner l'app avec le rôle `pulvo_app` (sans `DELETE`, RLS forcée) plutôt que le superutilisateur — changer le mot de passe de `pulvo_app` créé par la migration 0002 (`ALTER ROLE pulvo_app PASSWORD …`) et pointer `DATABASE_URL` dessus. Le rôle admin reste pour les jobs (purge RGPD, E-Phy).
-- [ ] **SMTP** : `SMTP_URL` renseignée, un e-mail de vérification arrive réellement.
+- [ ] **E-mails** : `GAS_MAILER_URL` + `GAS_MAILER_SECRET` renseignés (transport prioritaire — voir § 6 bis) et un e-mail de vérification arrive réellement ; à défaut `SMTP_URL` en repli.
 - [ ] **Backups** : cron `pg_dump` quotidien + copie hors-site testée (faire une restauration à blanc une fois).
 - [ ] **Monitoring** : au minimum une sonde HTTP externe sur `https://pulvo.fr` (UptimeRobot gratuit) + surveiller `docker compose logs`. Envisager une alerte sur l'espace disque du VPS.
 - [ ] **Jobs quotidiens** : conteneur `cron` up (échéances Stripe + refresh E-Phy s'exécutent à 4 h 30).
@@ -370,8 +405,8 @@ entière (toutes les requêtes passent aujourd'hui hors transaction).
 - **Blog** : la route `/blog/[slug]` est en ligne et le 1er article est publié (« Fin du registre phyto papier : ce qui change exactement au 1ᵉʳ janvier 2027 ») ; les 17 autres articles sont listés dans `app/src/lib/contenu/articles.ts` avec `publie: false`, le contenu reste à rédiger (les 5 pages piliers, elles, sont écrites). Un article passé à `publie: true` rejoint automatiquement le sitemap.
 - **Remboursement Stripe à la suppression RGPD** : l'abonnement est marqué `remboursee_rgpd`, mais le remboursement réel via l'API Stripe est un TODO opérationnel documenté.
 - **Avertissements Svelte** (`state_referenced_locally` dans `FormulaireTraitement.svelte`) : bénins (props stables), à nettoyer un jour.
-- **La base locale (IndexedDB) n'est pas vidée à la déconnexion** : sur un appareil partagé, le registre local du compte précédent reste visible après changement de compte. À traiter avant d'ouvrir le multi-utilisateur en grand — vider Dexie à la déconnexion et au changement d'identité.
-- **Vidéos à produire** : la landing premium embarque une démo vidéo (`app/src/lib/composants/publics/VideoDemo.svelte`) qui attend `/videos/pulvo-demo.mp4` et sa piste de sous-titres `/videos/pulvo-demo.vtt` ; l'onboarding premium attend de même `/videos/onboarding-*.mp4`. Tant que les fichiers ne sont pas déposés dans `app/static/videos/`, la landing reste sur le poster (échec de lecture intercepté, aucune erreur visible).
+- **Vidéos livrées** : `pulvo-demo.mp4` (+ `pulvo-demo.vtt`), `onboarding-parcelle.mp4`, `onboarding-saisie.mp4` sont dans `app/static/videos/` (produites par `app/scripts/enregistre-videos.mjs` + `monte-videos.mjs` depuis le compte démo).
+- **Déconnexion** : IndexedDB et caches SW purgés (appareil partagé), purge bornée à 6 s ; la synchro est relancée par `chargerSession` (régression « registre vide après reconnexion » corrigée) et l'accueil affiche un squelette « Récupération de votre registre… » tant que le premier tirage n'est pas fait. Diagnostic rejouable : `node scripts/diagnostic-deconnexion.mjs` (preview en cours sur :4178).
 
 ---
 

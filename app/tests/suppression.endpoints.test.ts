@@ -42,9 +42,10 @@ describe('POST /api/compte/suppression/demander — mot de passe requis (E-26)',
 		const [j] = await sql()`
 			SELECT type FROM jetons_action WHERE type = 'suppression_compte'`;
 		expect(j).toBeTruthy();
+		// 1 e-mail de bienvenue à l'inscription + 1 e-mail final de suppression.
 		const emails = derniersEmails();
-		expect(emails).toHaveLength(1);
-		expect(emails[0].destinataire).toBe('jm@example.fr');
+		expect(emails).toHaveLength(2);
+		expect(emails.at(-1)!.destinataire).toBe('jm@example.fr');
 	});
 
 	it('mot de passe incorrect : 401 identifiants_invalides, aucun jeton ni e-mail', async () => {
@@ -57,9 +58,12 @@ describe('POST /api/compte/suppression/demander — mot de passe requis (E-26)',
 		expect(ko.code).toBe('identifiants_invalides');
 		expect(ko.message).toBe('Mot de passe incorrect.');
 
-		const [{ n }] = await sql()`SELECT count(*)::int AS n FROM jetons_action`;
+		// Aucun jeton suppression_compte (le jeton verification_email de la
+		// bienvenue, lui, existe depuis l'inscription).
+		const [{ n }] = await sql()`
+			SELECT count(*)::int AS n FROM jetons_action WHERE type = 'suppression_compte'`;
 		expect(n).toBe(0);
-		expect(derniersEmails()).toHaveLength(0);
+		expect(derniersEmails()).toHaveLength(1);
 	});
 
 	it('champ motDePasse absent : 400 payload_invalide', async () => {
@@ -68,7 +72,8 @@ describe('POST /api/compte/suppression/demander — mot de passe requis (E-26)',
 		expect(reponse.status).toBe(400);
 		expect((await corps(reponse)).code).toBe('payload_invalide');
 
-		const [{ n }] = await sql()`SELECT count(*)::int AS n FROM jetons_action`;
+		const [{ n }] = await sql()`
+			SELECT count(*)::int AS n FROM jetons_action WHERE type = 'suppression_compte'`;
 		expect(n).toBe(0);
 	});
 

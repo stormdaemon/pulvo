@@ -8,9 +8,46 @@ import { sqlClient } from '$lib/server/db/client';
 import { ErreurMetier } from '$lib/server/erreurs';
 import { verifierMembre } from '$lib/server/registre/acces';
 import { archiverRevision } from '$lib/server/registre/revisions';
+import { envoyerEmail, type EmailSortant } from '$lib/server/email/mailer';
 import { getStripe } from './client';
 
 const GRACE_JOURS = 14;
+
+// ---------------------------------------------------------------------------
+// E-mails transactionnels Stripe (E-23, E-24) — JAMAIS bloquants pour le
+// webhook : un échec du mailer est loggé, l'événement reste acquitté.
+// ---------------------------------------------------------------------------
+
+async function envoyerSansBloquer(email: EmailSortant): Promise<void> {
+	try {
+		await envoyerEmail(email);
+	} catch (e) {
+		console.error(`[stripe] échec d’envoi de l’e-mail « ${email.sujet} » :`, e);
+	}
+}
+
+/** E-mails des propriétaires actifs d'une exploitation (destinataires facturation). */
+async function emailsProprietaires(exploitationId: string): Promise<string[]> {
+	const lignes = await sqlClient()`
+		SELECT u.email FROM membres_exploitation m
+		JOIN utilisateurs u ON u.id = m.utilisateur_id AND u.supprime_le IS NULL
+		WHERE m.exploitation_id = ${exploitationId}
+			AND m.role = 'proprietaire' AND m.retire_le IS NULL`;
+	return lignes.map((l) => l.email as string);
+}
+
+function urlAppStripe(): string {
+	return process.env.PUBLIC_APP_URL ?? 'http://localhost:5173';
+}
+
+/** « 14 mai 2028 » — format long français des écrans E-23/E-24. */
+function dateLongueFr(date: Date | string): string {
+	return new Intl.DateTimeFormat('fr-FR', {
+		day: 'numeric',
+		month: 'long',
+		year: 'numeric'
+	}).format(new Date(date));
+}
 
 /** Sous-ensemble de l'API Stripe utilisé — mockable dans les tests. */
 export interface StripeMinimal {
@@ -330,6 +367,40 @@ async function surCheckoutComplete(objet: Record<string, unknown>, stripe: Strip
 	});
 	// E-21 : les parcelles verrouillées redeviennent modifiables immédiatement.
 	await leverVerrous(exploitationId);
+
+	// E-21 : e-mail de bienvenue Standard à l'initiateur du paiement (sinon aux
+	// propriétaires) — jamais bloquant pour le webhook.
+	const utilisateurId = (objet.metadata as { utilisateur_id?: string }).utilisateur_id;
+	let destinataires: string[] = [];
+	if (utilisateurId) {
+		const [u] = await sqlClient()`
+			SELECT email FROM utilisateurs WHERE id = ${utilisateurId} AND supprime_le IS NULL`;
+		if (u) destinataires = [u.email as string];
+	}
+	if (destinataires.length === 0) destinataires = await emailsProprietaires(exploitationId);
+	for (const destinataire of destinataires) {
+		await envoyerSansBloquer({
+			destinataire,
+			sujet: 'Bienvenue dans Pulvo Standard',
+			corps: [
+				'Bonjour,',
+				'',
+				'Bienvenue dans Pulvo Standard ! Votre abonnement est actif.',
+				'',
+				'Ce que vous avez débloqué :',
+				'- parcelles illimitées ;',
+				'- jusqu’à 5 utilisateurs sur votre exploitation ;',
+				'- toutes vos campagnes, consultables et exportables ;',
+				'- le support humain : réponse en moins de 48 h à contact@pulvo.fr.',
+				'',
+				'Vos parcelles verrouillées redeviennent modifiables immédiatement.',
+				'',
+				'Merci de votre confiance.',
+				'',
+				'L’équipe Pulvo'
+			].join('\n')
+		});
+	}
 }
 
 async function surFacturePayee(objet: Record<string, unknown>) {
@@ -355,21 +426,64 @@ async function surFacturePayee(objet: Record<string, unknown>) {
 async function surEchecPaiement(objet: Record<string, unknown>) {
 	const subscriptionId = objet.subscription ? String(objet.subscription) : null;
 	if (!subscriptionId) return;
-	await sqlClient()`
+	const lignes = await sqlClient()`
 		UPDATE abonnements SET
 			statut = 'en_grace',
 			grace_jusqua = periode_fin + make_interval(days => ${GRACE_JOURS}),
 			modifie_le = now()
 		WHERE stripe_subscription_id = ${subscriptionId}
-			AND statut IN ('actif', 'resiliation_programmee')`;
+			AND statut IN ('actif', 'resiliation_programmee')
+		RETURNING exploitation_id`;
+
+	// E-23 sad path : e-mail d'alerte aux propriétaires (grâce de 14 jours).
+	for (const ligne of lignes) {
+		for (const destinataire of await emailsProprietaires(ligne.exploitation_id as string)) {
+			await envoyerSansBloquer({
+				destinataire,
+				sujet: 'Votre renouvellement a échoué — action requise',
+				corps: [
+					'Bonjour,',
+					'',
+					'Le renouvellement de votre abonnement Pulvo Standard a échoué (carte expirée ?).',
+					'',
+					`Votre compte reste actif ${GRACE_JOURS} jours, le temps de mettre à jour votre moyen de paiement :`,
+					`${urlAppStripe()}/app/abonnement`,
+					'',
+					'Sans mise à jour, votre compte passera ensuite en formule gratuite — vos données restent intactes et consultables.',
+					'',
+					'L’équipe Pulvo'
+				].join('\n')
+			});
+		}
+	}
 }
 
 async function surAbonnementMisAJour(objet: Record<string, unknown>) {
 	const subscriptionId = String(objet.id);
 	if (objet.cancel_at_period_end === true) {
-		await sqlClient()`
+		// RETURNING : l'e-mail de confirmation ne part qu'à la transition
+		// effective (un événement rejoué ne le renvoie pas).
+		const lignes = await sqlClient()`
 			UPDATE abonnements SET statut = 'resiliation_programmee', resilie_le = now(), modifie_le = now()
-			WHERE stripe_subscription_id = ${subscriptionId} AND statut IN ('actif', 'en_grace')`;
+			WHERE stripe_subscription_id = ${subscriptionId} AND statut IN ('actif', 'en_grace')
+			RETURNING exploitation_id, periode_fin`;
+		for (const ligne of lignes) {
+			const dateFin = dateLongueFr(ligne.periode_fin as string);
+			for (const destinataire of await emailsProprietaires(ligne.exploitation_id as string)) {
+				await envoyerSansBloquer({
+					destinataire,
+					sujet: `C’est noté — votre abonnement reste actif jusqu’au ${dateFin}`,
+					corps: [
+						'Bonjour,',
+						'',
+						`C’est noté. Votre abonnement reste actif jusqu’au ${dateFin} — aucun prélèvement n’aura lieu. Vous pouvez changer d’avis jusqu’à cette date en un clic :`,
+						`${urlAppStripe()}/app/abonnement`,
+						'',
+						'L’équipe Pulvo'
+					].join('\n')
+				});
+			}
+		}
 	} else if (objet.cancel_at_period_end === false) {
 		await sqlClient()`
 			UPDATE abonnements SET statut = 'actif', resilie_le = NULL, modifie_le = now()

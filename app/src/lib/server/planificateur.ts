@@ -7,9 +7,10 @@
  * pièces mobiles, rien à réinstaller, et l'architecture reste « un VPS, une
  * instance » (doc 05).
  *
- * Deux tâches quotidiennes (≈ 04 h 30, heure creuse) :
+ * Trois tâches quotidiennes (≈ 04 h 30, heure creuse) :
  * 1. échéances d'abonnement (expiration → downgrade, doc 04 § 6.1) ;
- * 2. rafraîchissement du catalogue E-Phy + rapprochement des produits manuels.
+ * 2. rafraîchissement du catalogue E-Phy + rapprochement des produits manuels ;
+ * 3. newsletter hebdomadaire aux comptes gratuits (opt-out, 40/jour max).
  *
  * Garde-fous : jamais deux exécutions simultanées, une erreur est journalisée
  * sans jamais faire tomber le serveur web.
@@ -17,6 +18,7 @@
 import { sqlClient } from './db/client';
 import { executerJobEcheance } from './stripe/service';
 import { rafraichirEphy } from './ephy/telechargement';
+import { executerEnvoiNewsletter } from './newsletter/service';
 
 const HEURE_CIBLE = 4;
 const MINUTE_CIBLE = 30;
@@ -58,6 +60,15 @@ export async function executerTachesQuotidiennes(): Promise<void> {
 			// Une panne de data.gouv.fr ne doit jamais dégrader le service : le
 			// miroir précédent reste servi.
 			console.error('[jobs] E-Phy : échec du rafraîchissement', e);
+		}
+
+		try {
+			const { semaine, envoyes, echecs } = await executerEnvoiNewsletter();
+			console.log(`[jobs] newsletter ${semaine} : ${envoyes} envoyée(s), ${echecs} échec(s)`);
+		} catch (e) {
+			// La newsletter ne doit jamais dégrader le service : échec loggé,
+			// la tournée reprendra au prochain cycle quotidien.
+			console.error('[jobs] newsletter : échec de la tournée', e);
 		}
 	} finally {
 		enCours = false;

@@ -51,7 +51,13 @@
 		await fetch('/api/auth/deconnexion', { method: 'POST' }).catch(() => {});
 		// Le téléphone change de mains possible : IndexedDB et caches du service
 		// worker sont purgés, sinon la prochaine ouverture verrait ce registre.
-		await purgerDonneesLocales().catch(() => {});
+		// La purge peut attendre la fin d'écritures en cours (réplique E-Phy) —
+		// on la borne à 6 s : la suppression Dexie se poursuit après la
+		// navigation (page SPA, pas de déchargement) et aboutit en arrière-plan.
+		await Promise.race([
+			purgerDonneesLocales().catch(() => {}),
+			new Promise((resolve) => setTimeout(resolve, 6000))
+		]);
 		await goto('/connexion');
 	}
 </script>

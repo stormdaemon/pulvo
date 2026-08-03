@@ -181,10 +181,28 @@ export const utilisateurs = pgTable('utilisateurs', {
 	motDePasseHash: text('mot_de_passe_hash').notNull(), // argon2id
 	emailVerifieLe: timestamptz('email_verifie_le'), // NULL = bandeau E-03
 	nomAffiche: text('nom_affiche'),
+	newsletterDesabonneLe: timestamptz('newsletter_desabonne_le'), // NULL = abonné (opt-out)
 	creeLe: timestamptz('cree_le').notNull().defaultNow(),
 	modifieLe: timestamptz('modifie_le').notNull().defaultNow(),
 	supprimeLe: timestamptz('supprime_le')
 });
+
+/**
+ * Journal des envois de la newsletter hebdomadaire (opt-out) : la PK
+ * (utilisateur_id, semaine) rend l'envoi idempotent — une relance du job dans
+ * la même semaine ISO ne renvoie jamais deux fois au même utilisateur.
+ */
+export const newsletterEnvois = pgTable(
+	'newsletter_envois',
+	{
+		utilisateurId: uuid('utilisateur_id')
+			.notNull()
+			.references(() => utilisateurs.id, { onDelete: 'cascade' }),
+		semaine: text('semaine').notNull(), // semaine ISO 8601 : '2026-S32'
+		envoyeLe: timestamptz('envoye_le').notNull().defaultNow()
+	},
+	(t) => [primaryKey({ columns: [t.utilisateurId, t.semaine] })]
+);
 
 export const exploitations = pgTable(
 	'exploitations',
