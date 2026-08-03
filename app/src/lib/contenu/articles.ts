@@ -18,6 +18,13 @@ export const CATEGORIES: Categorie[] = [
 	'Technique'
 ];
 
+/** Question/réponse de la FAQ de fin d'article (doc 06 § 5.5) : rendue en
+ * accordéons et en données structurées FAQPage — une seule source. */
+export interface QuestionFaq {
+	question: string;
+	reponse: string;
+}
+
 export interface Article {
 	/** Segment d'URL final (silo plat : /blog/{slug}). */
 	slug: string;
@@ -29,12 +36,24 @@ export interface Article {
 	pilier: string;
 	/** Chapô de 2 lignes affiché sous le titre dans la grille. */
 	extrait: string;
+	/** Title SEO dédié (doc 02 § 6) ; sinon « {titre} | Pulvo » tronqué à 60. */
+	seoTitre?: string;
+	/** Meta description dédiée (≤ 155) ; sinon l'extrait tronqué. */
+	seoDescription?: string;
 	/** Illustration sobre facultative (vide si l'image n'existe pas encore). */
 	image: string;
+	/** Texte alternatif de l'illustration sur la page article (vide si décorative). */
+	imageAlt?: string;
 	/** Temps de lecture estimé, en minutes. */
 	lecture: number;
 	/** Faux tant que l'article n'est pas rédigé : masqué de la grille. */
 	publie: boolean;
+	/** Date ISO de première publication (affichée et BlogPosting.datePublished). */
+	publieLe?: string;
+	/** Date ISO de dernière mise à jour (affichée, dateModified, lastmod sitemap). */
+	misAJourLe?: string;
+	/** FAQ de fin d'article (accordéons + FAQPage). */
+	faq?: QuestionFaq[];
 }
 
 const P1 = 'registre-phytosanitaire-obligatoire-2027';
@@ -62,9 +81,36 @@ export const articles: Article[] = [
 		pilier: P1,
 		extrait:
 			'Le cahier manuscrit et le PDF scanné ne suffiront plus. On fait le point sur le calendrier réel, la période transitoire et les formats désormais exigés.',
+		seoTitre: 'Fin du registre phyto papier : ce qui change en 2027',
 		image: '/images/blog-02-fin-registre-papier.webp',
-		lecture: 7,
-		publie: false
+		imageAlt:
+			'Un vieux cahier de traitements usé et son stylo, posés sur une étagère en bois dans un hangar agricole',
+		lecture: 6,
+		publie: true,
+		publieLe: '2026-08-02',
+		misAJourLe: '2026-08-02',
+		faq: [
+			{
+				question: 'Le cahier papier est-il totalement interdit au 1ᵉʳ janvier 2027 ?',
+				reponse:
+					'Non. Pendant la période transitoire, de 2027 à 2029, vous pouvez continuer à noter vos traitements sur papier, à condition de convertir ces données au format électronique avant le 31 janvier de l’année suivante. À partir du 1ᵉʳ janvier 2030, la conversion devra se faire dans les 30 jours.'
+			},
+			{
+				question: 'Un scan ou une photo de mon cahier est-il accepté ?',
+				reponse:
+					'Non. Le manuscrit scanné en PDF est explicitement refusé : le registre doit être « lisible par machine », c’est-à-dire structuré — tableur, fichier CSV, XML ou export de logiciel. Une photo ou un scan de cahier ne répond pas à cette exigence.'
+			},
+			{
+				question: 'Dois-je acheter un logiciel pour être en règle ?',
+				reponse:
+					'Non. Aucun logiciel n’est imposé par l’État : un tableur correctement structuré, avec toutes les mentions de l’arrêté du 24 décembre 2025, est accepté. Un logiciel dédié fait simplement gagner du temps et sécurise les mentions obligatoires à la saisie.'
+			},
+			{
+				question: 'Que se passe-t-il en contrôle si mon registre est encore sur papier ?',
+				reponse:
+					'Vous disposez de 10 jours ouvrables pour transmettre vos données au format électronique. Sans transmission, ou avec un registre incomplet, vous risquez une amende de l’ordre de 450 €, jusqu’à 1 500 € en sanction administrative, et une réduction de vos aides PAC.'
+			}
+		]
 	},
 	{
 		slug: 'mentions-obligatoires-registre-phytosanitaire',
@@ -227,7 +273,7 @@ export const articles: Article[] = [
 		pilier: P1,
 		extrait:
 			'Les exploitations bio sont concernées : l’arrêté impose désormais la mention du caractère biologique de la production. Ce qu’il faut noter.',
-		image: '',
+		image: '/images/blog-17-registre-bio.webp',
 		lecture: 6,
 		publie: false
 	},

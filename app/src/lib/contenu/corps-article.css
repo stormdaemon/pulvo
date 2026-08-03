@@ -1,0 +1,55 @@
+/*
+ * Typographie du corps des articles de blog (doc 06 § 5.5 : corps-web,
+ * 68 caractères max par ligne). Feuille globale partagée par tous les
+ * composants de $lib/contenu/corps/ — importée une fois par /blog/[slug].
+ * Les corps d'article encapsulent leur contenu dans .corps-article.
+ */
+.corps-article {
+	max-width: 68ch;
+}
+.corps-article .chapo {
+	font-size: 19px;
+	line-height: 30px;
+	color: var(--encre-secondaire);
+	margin-bottom: var(--esp-8);
+}
+.corps-article section {
+	margin-bottom: var(--esp-8);
+}
+.corps-article h2 {
+	font-size: 24px;
+	line-height: 32px;
+	font-weight: 600;
+	margin-bottom: var(--esp-4);
+}
+.corps-article h3 {
+	font-size: 19px;
+	line-height: 26px;
+	font-weight: 600;
+	margin: var(--esp-6) 0 var(--esp-3);
+}
+.corps-article p {
+	font-size: 17px;
+	line-height: 28px;
+	color: var(--encre);
+	margin-bottom: var(--esp-4);
+}
+.corps-article ul,
+.corps-article ol {
+	margin: 0 0 var(--esp-4);
+	padding-left: var(--esp-6);
+	display: flex;
+	flex-direction: column;
+	gap: var(--esp-2);
+}
+.corps-article li {
+	font-size: 17px;
+	line-height: 26px;
+}
+.corps-article a {
+	color: var(--couleur-primaire);
+	text-decoration: underline;
+}
+.corps-article strong {
+	font-weight: 600;
+}

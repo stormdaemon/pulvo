@@ -46,6 +46,11 @@
 	const articlesFiltres = $derived(
 		filtre === 'Tous' ? articlesPublies : articlesPublies.filter((a) => a.categorie === filtre)
 	);
+
+	const formatDate = (iso: string) =>
+		new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).format(
+			new Date(`${iso}T12:00:00`)
+		);
 </script>
 
 <Seo
@@ -101,7 +106,12 @@
 						<span class="categorie">{article.categorie}</span>
 						<h3>{article.titre}</h3>
 						<p>{article.extrait}</p>
-						<span class="lecture">{article.lecture} min de lecture</span>
+						<span class="lecture">
+							{#if article.misAJourLe ?? article.publieLe}
+								Mis à jour le {formatDate((article.misAJourLe ?? article.publieLe)!)} ·
+							{/if}
+							{article.lecture} min de lecture
+						</span>
 					</div>
 				</a>
 			{/each}
