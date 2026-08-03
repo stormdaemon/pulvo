@@ -20,6 +20,7 @@ export async function appliquerMigrations() {
 /** Tables mutables vidées entre les tests (les référentiels seedés par migration restent). */
 const TABLES_A_VIDER = [
 	'suppressions_rgpd',
+	'leads_magnet',
 	'exports_generes',
 	'stripe_evenements',
 	'abonnements',

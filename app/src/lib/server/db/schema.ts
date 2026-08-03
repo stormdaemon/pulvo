@@ -159,6 +159,18 @@ export const formatsExport = pgTable(
 	]
 );
 
+/**
+ * Produits phytosanitaires les plus utilisés en France (seed en migration) :
+ * suggestions affichées avant la première frappe de recherche (E-10). Référentiel
+ * statique, sans rapport avec le miroir E-Phy — `amm` permet le rattachement.
+ */
+export const ephyProduitsPopulaires = pgTable('ephy_produits_populaires', {
+	amm: text('amm').primaryKey(),
+	nom: text('nom').notNull(),
+	note: text('note'),
+	ordre: integer('ordre').notNull()
+});
+
 // ---------------------------------------------------------------------------
 // 3. Comptes, accès, appareils
 // ---------------------------------------------------------------------------
@@ -644,4 +656,19 @@ export const suppressionsRgpd = pgTable('suppressions_rgpd', {
 	confirmeeLe: timestamptz('confirmee_le'),
 	purgeeLe: timestamptz('purgee_le'),
 	purgeSauvegardesPrevueLe: date('purge_sauvegardes_prevue_le').notNull()
+});
+
+// ---------------------------------------------------------------------------
+// 9. Marketing (hors tenant, hors registre)
+// ---------------------------------------------------------------------------
+
+/**
+ * Adresses collectées par le lead magnet « modèle Excel de registre »
+ * (doc 02 § 5). Anti-énumération : l'endpoint répond succès même si l'adresse
+ * est déjà connue — l'unicité est garantie par la clé primaire citext.
+ */
+export const leadsMagnet = pgTable('leads_magnet', {
+	email: citext('email').primaryKey(),
+	createdLe: timestamptz('created_le').notNull().defaultNow(),
+	source: text('source') // profil déclaré ('viticulteur', 'céréalier'…) ou origine
 });

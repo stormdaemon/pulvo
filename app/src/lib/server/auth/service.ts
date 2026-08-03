@@ -8,7 +8,7 @@
  */
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import { sqlClient } from '$lib/server/db/client';
-import { Erreurs } from '$lib/server/erreurs';
+import { ErreurMetier, Erreurs } from '$lib/server/erreurs';
 import { genererJeton, hacherJeton } from './jetons';
 
 const DUREE_SESSION_JOURS = 90;
@@ -17,6 +17,11 @@ const DUREE_REINITIALISATION_MDP_H = 2;
 
 // Paramètres argon2id (recommandations OWASP, adaptés à un petit VPS)
 const PARAMS_ARGON2 = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
+
+// Anti-énumération : hash de repli vérifié quand le compte n'existe pas, pour
+// garder un coût de calcul comparable dans les deux branches (voir connecter).
+const HASH_FACTICE =
+	'$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
 export interface UtilisateurPublic {
 	id: string;
@@ -87,14 +92,32 @@ export async function connecter(entree: { email: string; motDePasse: string; app
 
 	// Anti-énumération : même erreur (et coût de calcul comparable) que l'utilisateur
 	// existe ou non — on vérifie toujours un hash.
-	const HASH_FACTICE =
-		'$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 	const hashAVerifier = u && !u.supprime_le ? u.mot_de_passe_hash : HASH_FACTICE;
 	const valide = await argonVerify(hashAVerifier, entree.motDePasse).catch(() => false);
 	if (!u || u.supprime_le || !valide) throw Erreurs.identifiantsInvalides();
 
 	const jetonSession = await ouvrirSession(u.id, entree.appareilId);
 	return { utilisateur: versPublic(u as never), jetonSession };
+}
+
+/**
+ * Revérifie le mot de passe d'un utilisateur authentifié (confirmation forte,
+ * E-26 : demande de suppression de compte). Même discrétion qu'à la connexion :
+ * l'échec lève une erreur générique et on vérifie toujours un hash.
+ */
+export async function verifierMotDePasse(
+	utilisateurId: string,
+	motDePasse: string
+): Promise<void> {
+	const [u] = await sqlClient()`
+		SELECT mot_de_passe_hash FROM utilisateurs
+		WHERE id = ${utilisateurId} AND supprime_le IS NULL`;
+	const valide = await argonVerify(u?.mot_de_passe_hash ?? HASH_FACTICE, motDePasse).catch(
+		() => false
+	);
+	if (!u || !valide) {
+		throw new ErreurMetier('identifiants_invalides', 'Mot de passe incorrect.', 401);
+	}
 }
 
 // ---------------------------------------------------------------------------

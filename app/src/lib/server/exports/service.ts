@@ -5,7 +5,30 @@ import { ErreurMetier, Erreurs } from '$lib/server/erreurs';
 import { verifierMembre, campagneCourante } from '$lib/server/registre/acces';
 import { extraireRegistre, type FiltresExtraction } from './extraction';
 import { trouverAdaptateur } from './adaptateurs';
-import { genererIntegralJson } from './integral';
+import { genererIntegralJson, genererIntegralCsv } from './integral';
+
+/**
+ * Générateurs d'export intégral (E-25) : le type 'integral' ne projette pas des
+ * lignes de registre mais TOUTES les données du tenant — chemin dédié, un
+ * générateur par format publié dans `formats_export`.
+ */
+const GENERATEURS_INTEGRAL: Record<
+	string,
+	{ version: number; generer(id: string): Promise<string>; nomFichier: string; typeMime: string }
+> = {
+	integral_json: {
+		version: 1,
+		generer: genererIntegralJson,
+		nomFichier: 'pulvo-integral-v1.json',
+		typeMime: 'application/json; charset=utf-8'
+	},
+	integral_csv: {
+		version: 1,
+		generer: genererIntegralCsv,
+		nomFichier: 'pulvo-integral-csv-v1.zip',
+		typeMime: 'application/zip'
+	}
+};
 
 const schemaParams = z.object({
 	type: z.enum(['registre', 'integral']),
@@ -56,10 +79,11 @@ export async function genererExport(
 	// L'export intégral (E-25) suit un chemin dédié : il ne projette pas des
 	// lignes de registre mais TOUTES les données du tenant.
 	if (params.type === 'integral') {
-		if (!format || params.formatCode !== 'integral_json') {
+		const generateur = format ? GENERATEURS_INTEGRAL[params.formatCode] : undefined;
+		if (!generateur || generateur.version !== params.formatVersion) {
 			throw Erreurs.payloadInvalide('Ce format d’export n’existe pas ou n’est plus proposé.');
 		}
-		const contenu = await genererIntegralJson(exploitationId);
+		const contenu = await generateur.generer(exploitationId);
 		const sommeControle = createHash('sha256').update(contenu).digest('hex');
 		const [{ nb }] = await sqlClient()`
 			SELECT count(*)::int AS nb FROM traitements
@@ -68,11 +92,11 @@ export async function genererExport(
 			INSERT INTO exports_generes (id, exploitation_id, utilisateur_id, type,
 				format_code, format_version, filtres, nb_traitements, somme_controle, origine, genere_le)
 			VALUES (gen_random_uuid(), ${exploitationId}, ${utilisateurId}, 'integral',
-				'integral_json', 1, '{}', ${nb}, ${sommeControle}, 'serveur', now())`;
+				${params.formatCode}, ${params.formatVersion}, '{}', ${nb}, ${sommeControle}, 'serveur', now())`;
 		return {
 			contenu,
-			nomFichier: 'pulvo-integral-v1.json',
-			typeMime: 'application/json; charset=utf-8',
+			nomFichier: generateur.nomFichier,
+			typeMime: generateur.typeMime,
 			sommeControle,
 			nbTraitements: nb as number
 		};

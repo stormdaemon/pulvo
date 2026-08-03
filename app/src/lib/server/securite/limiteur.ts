@@ -44,6 +44,7 @@ export const REGLES = {
 	export: { max: 30, fenetreSecondes: 3600, blocageSecondes: 600 },
 	sync: { max: 240, fenetreSecondes: 300, blocageSecondes: 300 },
 	recherche: { max: 300, fenetreSecondes: 300, blocageSecondes: 120 },
+	ephy: { max: 30, fenetreSecondes: 3600, blocageSecondes: 300 },
 	lead_magnet: { max: 10, fenetreSecondes: 3600, blocageSecondes: 3600 },
 	invitation: { max: 20, fenetreSecondes: 3600, blocageSecondes: 1800 },
 	suppression_compte: { max: 5, fenetreSecondes: 3600, blocageSecondes: 3600 }

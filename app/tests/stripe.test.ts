@@ -40,12 +40,21 @@ function stripeFactice(surcharges: Partial<Record<string, unknown>> = {}): Strip
 				create: vi.fn().mockResolvedValue({ id: 'cs_test', url: 'https://checkout.stripe.com/test' })
 			}
 		},
+		billingPortal: {
+			sessions: {
+				create: vi.fn().mockResolvedValue({ url: 'https://billing.stripe.com/session/test' })
+			}
+		},
 		subscriptions: {
 			retrieve: vi.fn().mockResolvedValue({
 				id: 'sub_test',
 				status: 'active',
 				items: { data: [{ current_period_start: Math.floor(Date.now() / 1000), current_period_end: DANS_UN_AN }] }
-			})
+			}),
+			update: vi.fn().mockResolvedValue({ id: 'sub_test' })
+		},
+		invoices: {
+			list: vi.fn().mockResolvedValue({ data: [] })
 		},
 		...surcharges
 	} as StripeMinimal;

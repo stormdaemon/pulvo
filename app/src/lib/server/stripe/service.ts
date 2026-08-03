@@ -18,11 +18,26 @@ export interface StripeMinimal {
 	checkout: {
 		sessions: { create(params: unknown): Promise<{ id: string; url: string | null }> };
 	};
+	billingPortal: {
+		sessions: { create(params: unknown): Promise<{ url: string }> };
+	};
 	subscriptions: {
 		retrieve(id: string): Promise<{
 			id: string;
 			status: string;
 			items: { data: { current_period_start: number; current_period_end: number }[] };
+		}>;
+		update(id: string, params: unknown): Promise<{ id: string }>;
+	};
+	invoices: {
+		list(params: unknown): Promise<{
+			data: {
+				id?: string | null;
+				created: number;
+				amount_paid: number;
+				status?: string | null;
+				invoice_pdf?: string | null;
+			}[];
 		}>;
 	};
 }
@@ -84,6 +99,151 @@ export async function creerSessionCheckout(
 
 	if (!session.url) throw new Error('Stripe n’a pas renvoyé d’URL de paiement.');
 	return { url: session.url, sessionId: session.id, contexte: contexte.formule };
+}
+
+// ---------------------------------------------------------------------------
+// Gestion de l'abonnement (E-23, E-24) : portail, résiliation, reprise, factures
+//
+// Règle d'état (doc 04 § 6) : la projection locale `abonnements` est écrite
+// EXCLUSIVEMENT par les webhooks — ces fonctions ne font qu'appeler Stripe ;
+// les effets (statut, downgrade…) arrivent par customer.subscription.*.
+// Elles sont idempotentes : répéter l'appel ne change rien de plus.
+// ---------------------------------------------------------------------------
+
+/** Abonnement « vivant » de l'exploitation, s'il existe. */
+async function abonnementVivant(exploitationId: string) {
+	const [a] = await sqlClient()`
+		SELECT stripe_customer_id, stripe_subscription_id, statut, periode_fin
+		FROM abonnements
+		WHERE exploitation_id = ${exploitationId}
+			AND statut IN ('actif', 'en_grace', 'resiliation_programmee')`;
+	return a;
+}
+
+/** Dernier customer Stripe connu de l'exploitation (même abonnement terminé). */
+async function customerConnu(exploitationId: string): Promise<string | null> {
+	const [a] = await sqlClient()`
+		SELECT stripe_customer_id FROM abonnements
+		WHERE exploitation_id = ${exploitationId} ORDER BY cree_le DESC LIMIT 1`;
+	return (a?.stripe_customer_id as string | undefined) ?? null;
+}
+
+function erreurPasDAbonnement(): ErreurMetier {
+	return new ErreurMetier(
+		'introuvable',
+		'Aucun abonnement en cours pour cette exploitation. Vos données restent accessibles en formule gratuite.',
+		404
+	);
+}
+
+/** E-23 : session du portail client Stripe (factures, moyen de paiement). */
+export async function creerSessionPortail(
+	utilisateurId: string,
+	exploitationId: string,
+	stripe: StripeMinimal = getStripe()
+) {
+	await verifierMembre(utilisateurId, exploitationId);
+	const customerId = await customerConnu(exploitationId);
+	if (!customerId) throw erreurPasDAbonnement();
+
+	const urlApp = process.env.PUBLIC_APP_URL ?? 'http://localhost:5173';
+	const session = await stripe.billingPortal.sessions.create({
+		customer: customerId,
+		return_url: `${urlApp}/app/abonnement`
+	});
+	return { url: session.url };
+}
+
+/**
+ * E-24 : programme la résiliation À ÉCHÉANCE (cancel_at_period_end) — « résilier
+ * = arrêter le renouvellement », l'abonné garde le Standard jusqu'à l'échéance
+ * payée. La date de fin renvoyée est celle de la période en cours.
+ */
+export async function programmerResiliation(
+	utilisateurId: string,
+	exploitationId: string,
+	stripe: StripeMinimal = getStripe()
+) {
+	await verifierMembre(utilisateurId, exploitationId);
+	const a = await abonnementVivant(exploitationId);
+	if (!a?.stripe_subscription_id) throw erreurPasDAbonnement();
+
+	// Déjà programmée : idempotent, on ne rappelle pas Stripe.
+	if (a.statut !== 'resiliation_programmee') {
+		await stripe.subscriptions.update(String(a.stripe_subscription_id), {
+			cancel_at_period_end: true
+		});
+	}
+	return { ok: true as const, dateFin: a.periode_fin as string };
+}
+
+/** E-24 : annule une résiliation programmée (« changer d'avis en un clic »). */
+export async function annulerResiliation(
+	utilisateurId: string,
+	exploitationId: string,
+	stripe: StripeMinimal = getStripe()
+) {
+	await verifierMembre(utilisateurId, exploitationId);
+	const a = await abonnementVivant(exploitationId);
+	if (!a?.stripe_subscription_id) throw erreurPasDAbonnement();
+
+	// Pas de résiliation en cours : idempotent, rien à faire.
+	if (a.statut === 'resiliation_programmee') {
+		await stripe.subscriptions.update(String(a.stripe_subscription_id), {
+			cancel_at_period_end: false
+		});
+	}
+	return { ok: true as const };
+}
+
+// ---------------------------------------------------------------------------
+// Factures (E-23) — cache mémoire court : Stripe est la source, mais la liste
+// ne change qu'une fois par an par abonné.
+// ---------------------------------------------------------------------------
+
+export interface FactureAbonnement {
+	id: string;
+	date: string; // ISO 8601
+	montantCentimes: number;
+	urlPdf: string | null;
+}
+
+const CACHE_FACTURES_MS = 10 * 60 * 1000;
+const cacheFactures = new Map<string, { at: number; factures: FactureAbonnement[] }>();
+
+/** Invalide le cache des factures — réservé aux tests. */
+export function invaliderCacheFactures(): void {
+	cacheFactures.clear();
+}
+
+/** Factures payées de l'exploitation, plus récentes d'abord (24 max). */
+export async function listerFactures(
+	utilisateurId: string,
+	exploitationId: string,
+	stripe: StripeMinimal = getStripe()
+): Promise<FactureAbonnement[]> {
+	await verifierMembre(utilisateurId, exploitationId);
+	const customerId = await customerConnu(exploitationId);
+	if (!customerId) return [];
+
+	const enCache = cacheFactures.get(customerId);
+	if (enCache && Date.now() - enCache.at < CACHE_FACTURES_MS) return enCache.factures;
+
+	const facturesStripe = await stripe.invoices.list({
+		customer: customerId,
+		status: 'paid',
+		limit: 24
+	});
+	const factures: FactureAbonnement[] = facturesStripe.data
+		.filter((f) => f.id)
+		.map((f) => ({
+			id: String(f.id),
+			date: new Date(f.created * 1000).toISOString(),
+			montantCentimes: f.amount_paid,
+			urlPdf: f.invoice_pdf ?? null
+		}));
+	cacheFactures.set(customerId, { at: Date.now(), factures });
+	return factures;
 }
 
 // ---------------------------------------------------------------------------

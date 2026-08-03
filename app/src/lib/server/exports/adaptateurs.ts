@@ -63,7 +63,8 @@ const COLONNES_CSV_V1 = [
  */
 const DEBUTS_DANGEREUX = /^[=+\-@\t\r]/;
 
-function champCsv(valeur: string | null): string {
+/** Échappe une cellule CSV (séparateur « ; ») avec protection anti-formule. */
+export function champCsv(valeur: string | null): string {
 	if (valeur === null || valeur === '') return '';
 	const sur = DEBUTS_DANGEREUX.test(valeur) ? `'${valeur}` : valeur;
 	if (/[;"\n\r]/.test(sur)) return `"${sur.replace(/"/g, '""')}"`;
