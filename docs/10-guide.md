@@ -1,7 +1,7 @@
 # Pulvo — Guide de passation et d'exploitation
 
 > Document 10 — Comment lancer, tester, déployer et maintenir Pulvo.
-> À jour au 18 juillet 2026. Public : le fondateur-développeur (toi).
+> À jour au 3 août 2026. Public : le fondateur-développeur (toi).
 
 ---
 
@@ -76,8 +76,8 @@ PUVO/
 │  │  │  ├─ composants/     ← composants UI partagés
 │  │  │  └─ styles/         ← jetons du design system
 │  │  └─ service-worker.ts  ← cache PWA
-│  ├─ drizzle/              ← migrations SQL (0000 extensions, 0001 tables, 0002 seeds/RLS/rôles)
-│  ├─ scripts/              ← migrate.mjs, ephy-import.ts, jobs-quotidiens.ts
+│  ├─ drizzle/              ← migrations SQL (0000 extensions, 0001 tables, 0002 seeds/RLS/rôles, 0003 leads_magnet + ephy_produits_populaires — 42 produits seedés)
+│  ├─ scripts/              ← migrate.mjs, ephy-import.ts, jobs-quotidiens.ts, seed-demo.ts, genere-modele-xlsx.mjs
 │  └─ tests/                ← unitaires (vitest) + e2e (playwright)
 ├─ infra/                   ← Dockerfile, compose de production, Caddyfile, entrypoint
 ├─ docker-compose.yml       ← stack COMPLET local (app + db)
@@ -117,7 +117,13 @@ cd app && npm install
 
 # 3. le serveur de dev
 npm run dev            # → http://localhost:5173
+
+# 4. (optionnel) un compte de démonstration rempli (exploitation viticole,
+#    campagne de traitements réels) — idempotent, ré-exécutable sans doublon
+npm run seed:demo      # demo@pulvo.fr / demo-pulvo-2026 (+ kevin@pulvo.fr, salarié)
 ```
+
+> **Données de démo uniquement** : `seed:demo` sert aux présentations, à la presse et à la recette. Ne JAMAIS le lancer contre la base de production — le mot de passe `demo-pulvo-2026` est public par construction.
 
 Variables d'environnement : copie `app/.env.example` vers `app/.env` (les valeurs par défaut pointent vers la base de dev et suffisent). Pour tester le paiement, renseigne des clés **Stripe de test**.
 
@@ -129,7 +135,7 @@ Depuis `app/`. La base de dev (§ 2.b) doit tourner (port 5433).
 
 ```bash
 # Tests unitaires + intégration (Vitest) — backend, sync, exports, Stripe, RGPD…
-npm run test                 # ~170 tests
+npm run test                 # ~250 tests
 npm run test:coverage        # + rapport de couverture (app/coverage/index.html)
 
 # Vérification des types (0 erreur attendue)
@@ -260,6 +266,8 @@ Caddy obtient le certificat TLS automatiquement au premier démarrage. Les migra
 
 **Webhook Stripe** : dans le tableau de bord Stripe, ajouter un endpoint `https://pulvo.fr/api/webhooks/stripe` écoutant `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`. Copier le secret `whsec_…` dans `.env` puis `docker compose … up -d` à nouveau.
 
+**Gestion de l'abonnement (E-23/E-24, implémentée)** : l'écran `/app/abonnement` s'appuie sur `POST /api/abonnement/portail` (session du portail client Stripe), `GET /api/abonnement/factures` (factures payées, PDF), `POST /api/abonnement/resiliation` (résiliation programmée à échéance — écran dédié `/app/abonnement/resiliation`) et `POST /api/abonnement/reprise` (annulation de la résiliation, idempotent). L'état local suit via les webhooks ci-dessus.
+
 ### Mettre à jour
 ```bash
 cd /srv/pulvo && git pull
@@ -298,8 +306,10 @@ docker compose -f infra/docker-compose.prod.yml exec app npx tsx scripts/ephy-im
 ```
 Le pipeline valide le fichier avant diffusion : un fichier malformé est **rejeté** et l'ancienne version reste servie (aucun risque de casser la recherche produit). Il rapproche ensuite automatiquement les produits saisis manuellement (voir `docs/04-schema-bdd.md` § 4.2).
 
+**Réplique locale de la PWA (alimentée)** : `GET /api/ephy/replique?depuis=<version>` sert le catalogue complet (ou un accusé `delta: true` si la PWA est déjà à jour) pour remplir `ephy_produits` côté Dexie — la recherche produit fonctionne désormais hors ligne. `GET /api/ephy/produits/[id]` sert la fiche complète d'un produit (identité, état réglementaire, noms alternatifs, usages). La migration `0003` ajoute en outre `ephy_produits_populaires` (42 produits courants seedés, vérifiés autorisés) pour peupler les suggestions avant le premier refresh.
+
 ### Le jour où l'arrêté définitif fixe le format de fichier officiel
-Le stockage est **découplé** de l'export (doc 04 § 12). Le format officiel actuel visé est l'arrêté du 24/12/2025 (`registre_csv v1`, `registre_xml v1`, `registre_pdf v1`). Quand un nouveau format tombe :
+Le stockage est **découplé** de l'export (doc 04 § 12). Le format officiel actuel visé est l'arrêté du 24/12/2025 (`registre_csv v1`, `registre_xml v1`, `registre_pdf v1`). S'y ajoutent les exports **intégraux** anti-lock-in (E-25) : `integral_json v1` et `integral_csv v1` (ZIP d'un CSV par table du tenant) — toutes les données de l'exploitation, chemin de génération dédié dans `app/src/lib/server/exports/integral.ts`. Quand un nouveau format tombe :
 1. Écrire un **nouvel adaptateur** dans `app/src/lib/server/exports/` (fonction pure `(lignes, méta) → fichier`) — voir `adaptateurs.ts` / `pdf.ts` comme modèles.
 2. L'enregistrer dans la table `formats_export` (une nouvelle ligne `(code, version)`), et l'ajouter au tableau `ADAPTATEURS`.
 3. L'exposer dans l'écran d'export (`app/src/routes/(app)/app/export/+page.svelte`).
@@ -357,12 +367,11 @@ entière (toutes les requêtes passent aujourd'hui hors transaction).
 ## 8. Ce qui reste ouvert (dette connue, non bloquant pour le lancement)
 
 - **Logo** à refaire en vrai vectoriel (SVG géométrique) — cf. `docs/07b-rapport-images.md`.
-- **Blog** : les 18 articles sont listés dans `app/src/lib/contenu/articles.ts` avec `publie: false` ; le contenu reste à rédiger (les 5 pages piliers, elles, sont écrites).
-- **Lead magnet** (`/api/lead-magnet`) : l'e-mail est capturé et loggé ; brancher l'envoi réel du modèle Excel.
+- **Blog** : la route `/blog/[slug]` est en ligne et le 1er article est publié (« Fin du registre phyto papier : ce qui change exactement au 1ᵉʳ janvier 2027 ») ; les 17 autres articles sont listés dans `app/src/lib/contenu/articles.ts` avec `publie: false`, le contenu reste à rédiger (les 5 pages piliers, elles, sont écrites). Un article passé à `publie: true` rejoint automatiquement le sitemap.
 - **Remboursement Stripe à la suppression RGPD** : l'abonnement est marqué `remboursee_rgpd`, mais le remboursement réel via l'API Stripe est un TODO opérationnel documenté.
 - **Avertissements Svelte** (`state_referenced_locally` dans `FormulaireTraitement.svelte`) : bénins (props stables), à nettoyer un jour.
 - **La base locale (IndexedDB) n'est pas vidée à la déconnexion** : sur un appareil partagé, le registre local du compte précédent reste visible après changement de compte. À traiter avant d'ouvrir le multi-utilisateur en grand — vider Dexie à la déconnexion et au changement d'identité.
-- **La réplique E-Phy locale n'est pas encore alimentée** : la recherche produit interroge le serveur (elle fonctionne donc en ligne, sur les 15 000 produits). Hors ligne, seule la saisie manuelle du produit est disponible — le reste de la saisie fonctionne bien sans réseau. Il manque un endpoint qui serve le catalogue à la PWA pour remplir `ephy_produits` côté Dexie (le code de chargement, `chargerRepliqueEphy`, existe déjà et est testé).
+- **Vidéos à produire** : la landing premium embarque une démo vidéo (`app/src/lib/composants/publics/VideoDemo.svelte`) qui attend `/videos/pulvo-demo.mp4` et sa piste de sous-titres `/videos/pulvo-demo.vtt` ; l'onboarding premium attend de même `/videos/onboarding-*.mp4`. Tant que les fichiers ne sont pas déposés dans `app/static/videos/`, la landing reste sur le poster (échec de lecture intercepté, aucune erreur visible).
 
 ---
 

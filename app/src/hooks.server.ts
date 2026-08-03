@@ -53,6 +53,21 @@ const enTetesSecurite: Handle = async ({ event, resolve }) => {
 	if (event.url.pathname.startsWith('/api/')) {
 		reponse.headers.set('Cache-Control', 'no-store');
 	}
+	// Seul le domaine canonique est indexable : tant que pulvo.fr n'est pas en
+	// service, le site est servi sur une URL technique (duckdns, IP, préprod)
+	// qui ne doit JAMAIS entrer dans l'index de Google (contenu dupliqué vers un
+	// canonical pulvo.fr + voisinage à réputation douteuse). Les humains
+	// gardent un accès normal ; seuls les robots sont écartés.
+	const hotesIndexables = new Set([
+		'pulvo.fr',
+		'www.pulvo.fr',
+		'localhost',
+		'127.0.0.1',
+		'::1'
+	]);
+	if (!hotesIndexables.has(event.url.hostname)) {
+		reponse.headers.set('X-Robots-Tag', 'noindex, nofollow');
+	}
 	return reponse;
 };
 
